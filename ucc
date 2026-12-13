@@ -26,9 +26,7 @@ def validate(backends):
     for backend in backends:
         label = LABELS[backend]
         print(f"\nChecking {label}...", flush=True)
-        result = subprocess.run(
-            [sys.executable, "-S", str(runner), backend], cwd=root
-        )
+        result = subprocess.run([sys.executable, "-S", str(runner), backend], cwd=root)
         if result.returncode:
             failures.append(label)
     if failures:
@@ -39,21 +37,91 @@ def validate(backends):
     return 0
 
 
+def setup():
+    """Guide only. Users run installation commands themselves."""
+    import shutil
+
+    choice = (
+        input("Choose cpu, vulkan, opencl or wsl (Windows Vulkan bridge): ")
+        .strip()
+        .lower()
+    )
+    if choice not in ("cpu", "vulkan", "opencl", "wsl"):
+        print("Setup cancelled.")
+        return 0
+    checks = []
+    if choice != "wsl":
+        checks.append(("g++", "g++"))
+    if choice in ("vulkan", "wsl"):
+        checks.append(("glslangValidator", "glslang-tools"))
+    if choice == "vulkan":
+        checks += [
+            ("/usr/include/vulkan/vulkan.h", "libvulkan-dev"),
+            ("vulkaninfo", "vulkan-tools"),
+        ]
+    if choice == "opencl":
+        checks += [("/usr/include/CL/cl.h", "ocl-icd-opencl-dev"), ("clinfo", "clinfo")]
+    print(
+        "Ubuntu defaults. Run each suggested command in another terminal. Never paste passwords here."
+    )
+    for tool, package in checks:
+        while not (
+            Path(tool).is_file() if tool.startswith("/") else shutil.which(tool)
+        ):
+            print("Missing", tool, "\nsudo apt install", package)
+            if input("Press Enter to recheck or type stop: ").strip():
+                return 0
+    if choice == "wsl":
+        print("Check the Windows GPU first.\nvulkaninfo.exe --summary")
+        if input("Does it list your GPU? [y/N] ").strip().lower() not in ("y", "yes"):
+            return 0
+        print(
+            "If you already built a trusted bridge, run this from the checkout with its full path:\n"
+            "UCC_VK_RUNNER=/path/to/your/bridge python3 -S experimental/tiles.py vk"
+        )
+        return 0
+    if choice != "cpu":
+        print(
+            "Check the device before testing. A CPU device such as llvmpipe does not verify GPU execution."
+        )
+        print("vulkaninfo --summary" if choice == "vulkan" else "clinfo -l")
+        if input("Device looks right? [y/N] ").strip().lower() not in ("y", "yes"):
+            return 0
+    print("Next, type this at the ucc> prompt: run", choice, "validation")
+    return 0
+
+
+def assistant(phrase):
+    if phrase == "setup":
+        return setup()
+    if phrase == "chat":
+        import webbrowser
+
+        page = Path(sys.argv[0]).resolve().parent / "help" / "index.html"
+        if not page.is_file():
+            print("Chat needs help/index.html from the full checkout.")
+            return 1
+        print("If no browser opens, double-click", page)
+        webbrowser.open(page.as_uri())
+        return 0
+    return validate(COMMANDS[phrase])
+
+
 def console():
-    print("Unlock CUDA | Type run whole validation, help or exit.")
+    print("Unlock CUDA | Type setup, chat, run whole validation, help or exit.")
     status = 0
     while True:
         try:
             phrase = " ".join(input("ucc> ").lower().split())
             if phrase in ("exit", "quit"):
                 return status
-            if phrase in COMMANDS:
-                status = validate(COMMANDS[phrase])
+            if phrase in COMMANDS or phrase in ("setup", "chat"):
+                status = assistant(phrase)
             elif phrase:
                 if phrase != "help":
                     print("Unknown command. Try one of these.")
                     status = 2
-                print(*COMMANDS, "exit", sep="\n")
+                print("setup", "chat", *COMMANDS, "exit", sep="\n")
         except EOFError:
             return status
         except KeyboardInterrupt:
@@ -64,9 +132,8 @@ def console():
 if len(sys.argv) == 1 or sys.argv[1:] == ["console"]:
     sys.exit(console())
 phrase = " ".join(" ".join(sys.argv[1:]).lower().split())
-if phrase in COMMANDS:
-    sys.exit(validate(COMMANDS[phrase]))
-
+if phrase in COMMANDS or phrase in ("setup", "chat"):
+    sys.exit(assistant(phrase))
 
 
 p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
@@ -80,7 +147,12 @@ p.add_argument(
     action="store_true",
     help="specialize a single guarded float map, output buffer moves after inputs",
 )
+p.add_argument(
+    "--workgroup", action="store_true", help="experimental 64-lane shared float kernels"
+)
 a = p.parse_args()
+if a.workgroup and (a.width != 64 or a.elementwise or a.o.suffix == ".cpp"):
+    p.error("--workgroup requires width 64, GPU output and no --elementwise")
 ext = a.o.suffix
 if ext not in (".comp", ".spv", ".cl", ".cpp"):
     p.error("choose .cpp, .cl, .comp or .spv")
@@ -90,7 +162,7 @@ if a.elementwise:
 code = (
     parallel(src, a.width)
     if ext == ".cpp"
-    else lower(src, "cl" if ext == ".cl" else "vk", a.width)
+    else lower(src, "cl" if ext == ".cl" else "vk", a.width, workgroup=a.workgroup)
 )
 if ext == ".spv":
     with tempfile.TemporaryDirectory() as d:

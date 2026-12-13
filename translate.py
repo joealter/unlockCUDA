@@ -3,7 +3,7 @@
 import re
 
 
-def parse(src):
+def parse(src, *, workgroup=False):
     src = re.sub(r"//[^\n]*|/\*.*?\*/", "", src, flags=re.S)
     m = re.fullmatch(
         r'\s*(?:extern\s+"C"\s+)?__global__\s+void\s+(\w+)\s*\(([^()]*)\)\s*\{(.*)\}\s*',
@@ -24,13 +24,76 @@ def parse(src):
         raise ValueError(
             "expected one or two const float inputs, float output, int length"
         )
-    if re.search(r"__|\batomic|\bwarp|\bgridDim|\.[yz]\b|#|\b(?:for|while|do)\b", body):
+    if workgroup:
+        check = re.sub(r"__shared__\s+float\s+\w+\s*\[64\]\s*;", "", body)
+        check = re.sub(r"__syncthreads\s*\(\s*\)\s*;", "", check)
+        if re.search(
+            r"__|#|\batomic|\bwarp|\bgridDim|\.[yz]\b|\b(while|do|return|break|continue|goto|switch)\b",
+            check,
+        ):
+            raise ValueError("unsupported workgroup construct")
+        # Only allow standalone barriers at kernel scope or inside braced loops.
+        stack = []
+        # Recognize the uniform loops used by the experimental CUDA fixtures.
+        loops = {
+            "for(intwidth=2;width<=64;width*=2)",
+            "for(intstride=width/2;stride>0;stride/=2)",
+            "for(intstride=1;stride<64;stride*=2)",
+            "for(intstepSize=32;stepSize>0;stepSize/=2)",
+            "for(intk=0;k<side;k+=8)",
+            "for(intj=0;j<8;j++)",
+        }
+
+        def loop_marker(match):
+            if re.sub(r"\s+", "", match[0]) not in loops:
+                raise ValueError("unsupported workgroup loop")
+            return "__uniform_loop"
+
+        control = re.sub(r"\bfor\s*\([^()]*\)", loop_marker, body)
+        prev = ""
+        for part in re.split(r"([{};])", control):
+            if part == "{":
+                stack.append(prev.strip() == "__uniform_loop")
+            elif part == "}":
+                if not stack:
+                    raise ValueError("unbalanced braces")
+                stack.pop()
+            elif "__syncthreads" in part:
+                if not all(stack) or not re.fullmatch(
+                    r"\s*__syncthreads\s*\(\s*\)\s*", part
+                ):
+                    raise ValueError("conditional barrier")
+            prev = part
+        if stack:
+            raise ValueError("unbalanced braces")
+    elif re.search(
+        r"__|\batomic|\bwarp|\bgridDim|\.[yz]\b|#|\b(?:for|while|do)\b", body
+    ):
         raise ValueError("unsupported CUDA construct")
     return name, [re.fullmatch(p, a)[1] for p, a in zip(patterns, args)], body
 
 
-def lower(src, target, w):
-    name, args, body = parse(src)
+def lower(src, target, w, *, workgroup=False):
+    if workgroup and (w != 64 or target not in ("cl", "vk")):
+        raise ValueError("workgroups require 64 lanes and OpenCL or Vulkan")
+    name, args, body = parse(src, workgroup=workgroup)
+    storage = ""
+    if workgroup:
+        decl = r"__shared__\s+float\s+(\w+)\s*\[64\]\s*;"
+        if target == "vk":
+            storage = "".join(
+                f"shared float {v}[64];\n" for v in re.findall(decl, body)
+            )
+            body = re.sub(decl, "", body)
+            body = body.replace("(int)sqrt((float)n)", "int(sqrt(float(n)))")
+        else:
+            body = re.sub(decl, r"__local float \1[64];", body)
+        barrier = (
+            "barrier(CLK_LOCAL_MEM_FENCE | CLK_GLOBAL_MEM_FENCE);"
+            if target == "cl"
+            else "memoryBarrierBuffer(); barrier();"
+        )
+        body = re.sub(r"__syncthreads\s*\(\s*\)\s*;", barrier, body)
     n = args[-1]
     if target == "cpu":
         call = ",".join(f"d+{j}*n" for j in range(len(args) - 1))
@@ -83,7 +146,7 @@ void run(float *d,int n){{
 layout(local_size_x={w}) in;
 layout(set=0,binding=0,std430) buffer Storage {{ float ucdata[]; }};
 layout(push_constant) uniform Params {{ int {n}; }};
-void main(){{"""
+{storage}void main(){{"""
     return head + body + "}\n"
 
 

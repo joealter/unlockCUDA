@@ -8,7 +8,11 @@ What if you could take a CUDA kernel you wrote fifteen years ago, run it on the 
 
 Unlock CUDA is an open-source experiment in making that possible. The goal is to preserve the work people have already put into scientific computing, graphics, simulation and machine learning.
 
-**Version 0.2.1 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, shared memory, warp operations and CUDA libraries are outside this release.
+**Version 0.2.1 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, warp operations and CUDA libraries are outside this release.
+
+Type `setup` inside `./ucc` for a guided Ubuntu dependency check. Run suggested install commands yourself in a second terminal, then press Enter to recheck. Type `chat` to open the browser guide from a full checkout. Neither action installs software.
+
+Experimental [workgroup translation](experimental/README.md) supports the included 64-lane CUDA examples with shared memory and barriers via `--workgroup` for OpenCL and Vulkan.
 
 ## Need help?
 
@@ -18,7 +22,7 @@ For conversational help with your own project, select **Use local model** and en
 
 Throughput stays in memory. **Show session totals** lets volunteers review and manually share only reply and token counts. Token totals cover replies with both input and output counts. Replies/min divides completed replies by active request time, including server latency. Output tokens/s uses only replies reporting completion tokens and their corresponding request time. **Start over** clears the conversation and rates. No usage reports are uploaded.
 
-[Workgroup experiments](experimental/README.md) include tiled matrix multiplication, transpose and reduction. These are hand-written experiments outside the translator and standard validation suite.
+The separate workgroup suite passed 70 size/backend checks across tiled matrix multiplication, transpose, reduction, inclusive scan and block bitonic sort on CPU software drivers. Physical GPU testing of this suite is pending.
 
 ## 0.2.1 release notes
 

@@ -2,7 +2,11 @@
 
 Translate small CUDA device kernels to threaded C++17, OpenCL C or Vulkan compute. CUDA Loop tests candidate ports against a serial CPU interpretation of the input. The model adapter is optional. No pip installs, CUDA toolkit, account or network needed for source translation.
 
-**Scope** — one independent 1D kernel per file, one or two const float pointers, one float output pointer and a final int length. Use distinct buffers, direct indexing, simple arithmetic, and x-axis CUDA thread coordinates. See add.cu, smooth.cu and affine.cu. This is a restricted text translator. Unsupported constructs can be rejected or miscompiled. Review and validate every result. Shared memory, barriers, warp operations, arbitrary C++, runtime calls, host applications and CUDA libraries are outside this release. The command accepts -c and -o but cannot replace nvcc for a full application.
+**Scope** — one independent 1D kernel per file, one or two const float pointers, one float output pointer and a final int length. Use distinct buffers, direct indexing, simple arithmetic, and x-axis CUDA thread coordinates. See add.cu, smooth.cu and affine.cu. This is a restricted text translator. Unsupported constructs can be rejected or miscompiled. Review and validate every result. Warp operations, arbitrary C++, runtime calls, host applications and CUDA libraries are outside this release. The command accepts -c and -o but cannot replace nvcc for a full application.
+
+Type `setup` inside `./ucc` for a guided Ubuntu dependency check. Run suggested install commands yourself in a second terminal, then press Enter to recheck. Type `chat` to open the browser guide from a full checkout. Neither action installs software.
+
+Experimental [workgroup translation](../experimental/README.md) supports the included 64-lane CUDA examples with shared memory and barriers via `--workgroup` for OpenCL and Vulkan.
 
 ## Smallest deployment
 
