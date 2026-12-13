@@ -1,5 +1,6 @@
 #define CL_TARGET_OPENCL_VERSION 120
 #include <CL/cl.h>
+#include <cstring>
 #define CHECK(x)                                                               \
   do {                                                                         \
     int status = (x);                                                          \
@@ -28,7 +29,11 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   cl_int err;
   auto ctx = clCreateContext(nullptr, 1, &device, nullptr, nullptr, &err);
   CHECK(err);
+#ifdef UCC_CL_BATCH
+  auto q = clCreateCommandQueue(ctx, device, CL_QUEUE_PROFILING_ENABLE, &err);
+#else
   auto q = clCreateCommandQueue(ctx, device, 0, &err);
+#endif
   CHECK(err);
   auto ptr = code.c_str();
   auto prog = clCreateProgramWithSource(ctx, 1, &ptr, nullptr, &err);
@@ -45,6 +50,9 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   }
   auto kernel = clCreateKernel(prog, "execute", &err);
   CHECK(err);
+#ifdef UCC_CL_BATCH
+#include "experimental/ptx/batch.inc"
+#else
   auto buf = clCreateBuffer(ctx, CL_MEM_READ_WRITE | CL_MEM_COPY_HOST_PTR,
                             bytes, data, &err);
   CHECK(err);
@@ -67,6 +75,7 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   sort(times.begin() + 1, times.end());
   cerr << name << " " << driver << "\t" << times[times.size() / 2] << endl;
   clReleaseMemObject(buf);
+#endif
   clReleaseKernel(kernel);
   clReleaseProgram(prog);
   clReleaseCommandQueue(q);

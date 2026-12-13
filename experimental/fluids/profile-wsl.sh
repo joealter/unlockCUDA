@@ -22,6 +22,18 @@ chmod +x "$tmp/bridge"
 export UCC_VK_RUNNER="$tmp/bridge"
 if [[ ${1:-} == --ptx ]]; then
     shift
+    for arg in "$@"; do
+        if [[ $arg == --opencl ]]; then
+            cp -r /usr/include/CL "$tmp/"
+            x86_64-w64-mingw32-g++ -std=c++17 -O3 -static -DUCC_CL_BATCH \
+                '-DBACKEND="opencl.h"' -I"$tmp" runner.cpp \
+                /mnt/c/Windows/System32/OpenCL.dll -o "$tmp/opencl.exe"
+            sed 's/profile.exe/opencl.exe/' "$tmp/bridge" > "$tmp/clbridge"
+            chmod +x "$tmp/clbridge"
+            export UCC_CL_RUNNER="$tmp/clbridge"
+            break
+        fi
+    done
     python3 -S experimental/ptx/benchmark.py "$@"
     exit 0
 fi
