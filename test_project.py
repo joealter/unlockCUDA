@@ -27,6 +27,16 @@ class Project(unittest.TestCase):
         self.assertEqual(p.returncode, status, p.stderr + p.stdout)
         return p.stdout
 
+    def test_everything(self):
+        self.run_cli('--all', '.', '-o', self.out, file='ucc.pyz')
+        results = json.loads((self.out/'report.json').read_text())
+        for target,ext in [('vulkan','comp'),('opencl','cl'),('cpu','cpp')]:
+            self.assertTrue((self.out/target/'add.cu'/('0-add.'+ext)).exists())
+            self.assertEqual(results[target]['validation'], 'not run')
+        self.run_cli('--all','--target','cpu',status=2)
+        log = self.run_cli(stdin='Crawl this project and build it for everything.\nn\nexit\n')
+        self.assertIn('Cancelled',log)
+
     def test_scan_and_symlink(self):
         (self.root/'loop').symlink_to(self.root, target_is_directory=True)
         (self.root/'copy.cu').symlink_to(self.src)
@@ -40,7 +50,7 @@ class Project(unittest.TestCase):
         row = json.loads((self.out/'report.json').read_text())['files'][1]
         self.assertTrue(row['blockers'])
         self.assertEqual(set(row['dependencies']), {'NvInfer', 'cublasSgemm'})
-        self.assertTrue((self.out/'add.cu/0-add.cpp').exists())
+        self.assertTrue((self.out/'add.cu/0-add.comp').exists())
 
     def test_tensor_diagnostic(self):
         self.src.write_text('__global__ void gemm(){ wmma::mma_sync(a,b,c,d); }')
@@ -65,7 +75,7 @@ class Project(unittest.TestCase):
     def test_ptx(self):
         shutil.copy(HERE/'experimental/ptx/energy.ptx', self.root)
         self.run_cli('.', '-o', self.out, file='ucc.pyz')
-        self.assertEqual(len(list(self.out.rglob('*.cpp'))), 2)
+        self.assertEqual(len(list(self.out.rglob('*.comp'))), 2)
 
     def test_console(self):
         log = self.run_cli(stdin=f'open {self.root}\nbuild this project\nn\nexit\n')
@@ -93,7 +103,7 @@ int main() {
     return !ok;
 }
 """)
-        self.run_cli('.', '--build', '-o', self.out, file='ucc.pyz')
+        self.run_cli('.', '--target', 'cpu', '--build', '-o', self.out, file='ucc.pyz')
         subprocess.run([self.out/'add.cu/host.exe'], check=True, timeout=10)
 
     def test_legacy(self):
@@ -101,7 +111,7 @@ int main() {
 
     @unittest.skipUnless(shutil.which('g++'), 'needs g++')
     def test_cpu(self):
-        self.run_cli('.', '--build', '-o', self.out)
+        self.run_cli('.', '--target', 'cpu', '--build', '-o', self.out)
         lib = ctypes.CDLL(str(self.out/'add.cu/0-add.so'))
         lib.add.restype = None
         for n in (1, 63, 64, 65, 16385):

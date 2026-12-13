@@ -1,5 +1,6 @@
 """Conservative local project inventory and independent kernel builds."""
 import argparse
+import copy
 import gemm
 import json
 import os
@@ -72,7 +73,7 @@ def inventory(root):
                     row['blockers'].append('unrecognized kernel declaration')
                 if path.suffix in ('.cu', '.cuh', '.ptx') and not row['kernels']:
                     row['blockers'].append('no supported entry found')
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
                 row['blockers'].append(str(exc))
     return dict(files=records, errors=errors)
 
@@ -173,10 +174,10 @@ def convert(root, out, row, target, compile_outputs):
             result = build(f, target, app)
             row['artifacts'].append(str(result.relative_to(out)))
 
-    if target == 'vulkan' and gemm.matches(text):
-        row['adapter'] = 'cudaTensorCoreGemm: one tiled GEMM replaces both kernel paths, validation host only'
+    if gemm.matches(text):
+        row['adapter'] = 'cudaTensorCoreGemm: sample-specific GEMM replacement, kernel only'
         print(row['adapter'])
-        emit('gemm.comp', gemm.SHADER)
+        emit('gemm'+ext, {'vulkan':gemm.SHADER,'cpu':gemm.CPU,'opencl':gemm.OPENCL}[target])
         return
 
     for index, (name, start, end) in enumerate(units):
@@ -204,7 +205,9 @@ def main(argv):
     parser = argparse.ArgumentParser(prog='ucc project-crawler', description=__doc__)
     parser.add_argument('root', nargs='?', default='.', type=Path)
     parser.add_argument('-o', '--output', type=Path)
-    parser.add_argument('--target', choices=('cpu','opencl','vulkan'), default='cpu')
+    targets = parser.add_mutually_exclusive_group()
+    targets.add_argument('--target', choices=('cpu','opencl','vulkan'), default='vulkan')
+    targets.add_argument('--all', action='store_const', dest='target', const='all')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--scan', action='store_true', help='print inventory JSON without writing files')
     modes.add_argument('--build', action='store_true', help='compile generated files from trusted sources')
@@ -225,13 +228,26 @@ def main(argv):
         print(json.dumps(data, indent=2))
         return int(bool(data['errors']))
     out.mkdir(parents=True)
-    data.update(target=args.target, build_requested=args.build)
+    if args.target != 'all':
+        return process(root, out, data, args.target, args.build)['failed']
+    results = {}
+    for target in ('vulkan', 'opencl', 'cpu'):
+        dest = out/target
+        dest.mkdir()
+        results[target] = process(root, dest, copy.deepcopy(data), target, args.build)
+    (out/'report.json').write_text(json.dumps(results, indent=2)+'\n')
+    print('Compatibility report', out/'report.json', '(numerical validation not run)')
+    return int(any(r['failed'] for r in results.values()))
+
+
+def process(root, out, data, target, compile_outputs):
+    data.update(target=target, build_requested=compile_outputs, validation='not run')
     for row in data['files']:
         if row['blockers']:
             continue
         try:
-            convert(root, out, row, args.target, args.build)
-        except (OSError, ValueError) as exc:
+            convert(root, out, row, target, compile_outputs)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
             row['blockers'].append(str(exc))
     count = sum(len(r['artifacts']) for r in data['files'])
     problems = sum(len(r['blockers']) for r in data['files']) + len(data['errors'])
@@ -240,7 +256,11 @@ def main(argv):
     for row in [r for r in data['files'] if r['blockers']][:5]:
         print(row['path'], '-', row['blockers'][0][:180])
     print(f"{len(data['files'])} files scanned, {count} artifacts, {problems} blockers. Report: {report}")
-    return int(bool(problems or not count))
+    compiled = [a for r in data['files'] for a in r['artifacts']
+                if a.endswith(('.exe','.so','.bc','.spv'))]
+    return dict(failed=int(bool(problems or not count)), blockers=problems,
+                generated=count-len(compiled), compiled=compiled, validation='not run',
+                build_requested=compile_outputs)
 
 
 def summary(root):
@@ -250,7 +270,7 @@ def summary(root):
     print(f'{root}: {len(rows)} source/build files, {count} kernel candidates.')
     deps = sorted({d for row in rows for d in row.get('dependencies', [])})
     if 'wmma::mma_sync' in deps:
-        print('WMMA detected. Vulkan supports the pinned cudaTensorCoreGemm operation only.')
+        print('WMMA detected. Adapters support the pinned cudaTensorCoreGemm operation only.')
     if deps:
         print('Check dependencies:', ', '.join(deps[:12]))
     if data['errors'] or any(r['blockers'] for r in rows):
@@ -261,12 +281,14 @@ def guide(root, phrase):
     if phrase in ('scan', 'scan project', 'scan this project', 'scan my project'):
         summary(root)
         return 0
+    if phrase.rstrip('.') == 'crawl this project and build it for everything':
+        phrase = 'build project for all'
     m = re.fullmatch(r'(port|build|translate)(?: (?:my |this |the )?project)?'
-                     r'(?: (?:to |for )?(cpu|opencl|vulkan))?', phrase)
+                     r'(?: (?:to |for )?(cpu|opencl|vulkan|all|everything))?', phrase)
     if not m:
         return None
-    target = m[2] or 'cpu'
-    args = [str(root), '--target', target]
+    target = 'all' if m[2]=='everything' else m[2] or 'vulkan'
+    args = [str(root)] + (['--all'] if target=='all' else ['--target',target])
     if m[1] == 'build':
         print(f'Compile generated {target} files from {root}. Only build trusted code.')
         if input('Continue? [y/N] ').strip().lower() not in ('y','yes'):

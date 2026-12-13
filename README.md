@@ -14,7 +14,9 @@ Run `./ucc` or `python3 ucc.pyz` to open cuBot. It inventories the current direc
 python3 -S test_project.py
 ```
 
-The default target is CPU. The CLI writes a fresh sibling tree such as `MyProject-ucc-cpu` with a per-file `report.json`. Choose a different destination with `-o` (the directory must not exist). The console adds a numeric suffix on repeat runs. Scan mode prints JSON only. Conversion returns 1 for blockers or no output, and retains successful artifacts. A clean report does not prove numerical correctness.
+Project translation defaults to Vulkan. Use `./ucc ./MyProject --all --build` or tell cuBot “Crawl this project and build it for everything.” Omit `--build` for source generation only. The `-ucc-all` directory contains separate vulkan, opencl and cpu folders and a combined report.json showing compiled files and blockers. Each target gets a turn even when another compiler is missing. Run numerical checks separately.
+
+The CLI writes a fresh sibling tree such as `MyProject-ucc-vulkan` with a per-file `report.json`. Choose a different destination with `-o` (the directory must not exist). The console adds a numeric suffix on repeat runs. Scan mode prints JSON only. Conversion returns 1 for blockers or no output, and retains successful artifacts. A clean report does not prove numerical correctness.
 
 Only use `--build` on trusted code. It invokes g++ for C++17 shared libraries and supported CPU hosts, glslangValidator for SPIR-V or clang for OpenCL LLVM bitcode. Generated programs are never automatically run. Review outputs before use and preserve upstream notices.
 
@@ -271,6 +273,8 @@ On WSL, run `bash gemm-wsl.sh` from the checkout. This builds a temporary Window
 
 Run `python3 -S test_gemm.py` with glslangValidator, g++, Vulkan headers, loader and a compatible device. Pass a local .cu path to skip downloading the [pinned sample](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/3_CUDA_Features/cudaTensorCoreGemm/cudaTensorCoreGemm.cu). Set UCC_VK_RUNNER to use a compatible prebuilt runner. Temporary builds leave existing reports intact.
 
-The project-crawler adapter recognizes this exact source by digest and substitutes a handwritten 16×16 tiled shader for the operation shared by both kernel paths. The test host checks every output of four reduced square cases (16, 32, 48 and 128) against a CPU reference, plus input and guard integrity. Packed FP16 inputs, column-major B, FP32 accumulation, alpha 1.1 and beta 1.2. Absolute tolerance 0.00005 for these fixtures.
+The project-crawler adapter recognizes this exact source by digest and substitutes a handwritten 16×16 tiled Vulkan shader for the operation shared by both kernel paths. The test host checks every output of four reduced square cases (16, 32, 48 and 128) against a CPU reference, plus input and guard integrity. Packed FP16 inputs, column-major B, FP32 accumulation, alpha 1.1 and beta 1.2. Absolute tolerance 0.00005 for these fixtures.
 
 This is a sample-specific math check. General WMMA translation, native Tensor Core acceleration, the original 4096-square application and native CUDA timing remain untested here.
+
+The same pinned sample also emits standalone CPU and OpenCL GEMM kernels with arguments A, B, C, D and square side n. Supply separate float arrays with half inputs expanded to float, B in column-major order and n² OpenCL work items. The WSL test above exercises Vulkan only. This sample does not run an inference engine.

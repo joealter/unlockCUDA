@@ -127,7 +127,7 @@ def console():
     else:
         print("Use open PATH to select a project.")
     print(
-        "cuBot | project-crawler | Local commands: scan project, port this project to Vulkan, build this project, help, exit."
+        "cuBot | project-crawler | Local commands: scan project, port this project to Vulkan, build this project for everything, help, exit."
     )
     status = 0
     while True:
@@ -182,7 +182,7 @@ def console():
 if len(sys.argv) == 1 or sys.argv[1:] == ["console"]:
     sys.exit(console())
 if (sys.argv[1] in ("port", "project-crawler") or Path(sys.argv[1]).is_dir()
-        or sys.argv[1] in ("--scan", "--target", "--build")):
+        or sys.argv[1] in ("--scan", "--target", "--build", "--all")):
     import project_mode
     sys.exit(project_mode.main(sys.argv[2:] if sys.argv[1] in ("port", "project-crawler") else sys.argv[1:]))
 phrase = " ".join(" ".join(sys.argv[1:]).lower().split())

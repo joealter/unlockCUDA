@@ -35,3 +35,20 @@ void main() {
     words[2u*count+i] = floatBitsToUint(1.1*total+1.2*uintBitsToFloat(words[count+i]));
 }
 """
+
+# Host supplies half inputs expanded losslessly to float for these two targets.
+BODY = """
+    float sum = 0;
+    for (int k=0; k<n; ++k)
+        sum += a[(i/n)*n+k]*b[(i%n)*n+k];
+    d[i] = 1.1f*sum + 1.2f*c[i];
+"""
+CPU = """extern "C" void gemm(const float *a, const float *b, const float *c,
+                      float *d, int n) {
+  for (int i=0; i<n*n; ++i) {
+""" + BODY + "  }\n}\n"
+OPENCL = """__kernel void gemm(__global const float *a, __global const float *b,
+                   __global const float *c, __global float *d, int n) {
+    size_t i = get_global_id(0);
+    if (i >= (size_t)n*n) return;
+""" + BODY + "}\n"
