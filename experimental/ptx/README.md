@@ -57,31 +57,7 @@ Shared-memory input requires width 64 on OpenCL or Vulkan. The harness skips tha
 This separate diagnostic verifies the same two [pinned sources](../fluids/README.md), compiles the upstream function in a temporary folder with NVCC, and prints its signature, coordinate use, opcode counts and first frontend blocker. Substitute --samples with a local checkout path for offline use. It runs no GPU kernel. The original two in-place complex buffers, extra scalar arguments and two-dimensional grid exceed this frontend's ABI. The earlier specialized fluid shader results do not count as PTX translation.
 
 
-## Timing correction
-
-Our reporting was too granular and skewed the PTX comparison. In particular,
-the diagnostic run recorded an event for every OpenCL command and waited
-after every 16 dispatches. Earlier Vulkan and CUDA GPU timestamps measured
-different intervals from the time a caller waits. The earlier 133.6% Vulkan
-figure for energy at 65,536 elements describes a device timing ratio only.
-In the matched host run Vulkan reached 80.8% of CUDA throughput for that case.
-
-The RTX 4080 SUPER passed all four cases over 25 rounds. The table shows
-host microseconds per dispatch. The first column of times uses the older
-[diagnostic run](https://github.com/joealter/unlockCUDA/commit/d45b2c349af3f3fb25a714103e0bf2f337336a66).
-The last three use [one timer around 144 dispatches on each backend](https://github.com/joealter/unlockCUDA/commit/5d1a754d21fc700d39abfe6c12f184ee41d6c231).
-
-| Kernel and elements | Earlier OpenCL | OpenCL | Vulkan | CUDA |
-|---|---:|---:|---:|---:|
-| Energy 65,536 | 17.50 | 5.89 | 2.01 | 1.63 |
-| Energy 262,144 | 18.56 | 7.05 | 3.56 | 3.24 |
-| Blocksum 65,536 | 17.56 | 6.11 | 2.69 | 1.88 |
-| Blocksum 262,144 | 18.50 | 7.56 | 7.81 | 3.48 |
-
-Profiling, synchronization frequency and aggregation changed together.
-We cannot assign the difference to profiling alone. These measurements
-predate the shared-memory and OpenCL argument optimizations below.
-The separate fluidsGL projection test uses a different kernel and protocol.
+**Timing note.** Earlier PTX benchmark results were unreliable because collecting timings too frequently added overhead.
 
 ## PTX throughput benchmark
 

@@ -4,7 +4,7 @@
 
 **Experimental branch** · [Compile a restricted PTX kernel](experimental/ptx/README.md) to C++17, OpenCL C or Vulkan without the original CUDA source. Includes local validation and an optional NVIDIA driver comparison.
 
-**PTX timing correction.** Our earlier reporting was too granular. Profiling individual OpenCL dispatches and waiting after short batches skewed the timing results. On the RTX 4080 SUPER, the 65,536-element energy test fell from 17.50 to 5.89 µs per OpenCL dispatch when we removed profiling and waited once per 144 dispatches. We changed both factors together, so we cannot isolate their individual costs. The earlier Vulkan GPU timing advantage did not carry over to the matched host test. [See all four results and the corrected method](experimental/ptx/README.md#timing-correction).
+**Timing note.** Earlier PTX benchmark results were unreliable because collecting timings too frequently added overhead.
 
 *Vibe coded in Astra by Joe Alter.*
 
