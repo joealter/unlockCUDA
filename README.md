@@ -17,7 +17,7 @@ Unlock CUDA is an open-source experiment in making that possible. The goal is to
 We've expanded our validation library to include **212 of NVIDIA's public CUDA sample projects**. We've translated and optimized selected kernels from **12 projects** for OpenCL and Vulkan. You can find the results, optimization notes and links to the originals in the [validation folder](validation/). The remaining 200 projects are indexed for future work.
 
 - Added `--elementwise` for isolated float32 kernels. The translator checks the actual expression before flattening supported grid-stride loops, so a square stays a square. The output pointer follows all inputs in the generated interface.
-- Verified 13 extracted kernels and one fused variant across three backends and nine input lengths each. All 378 comparisons passed against independent arithmetic on CPU hardware, including software OpenCL and Vulkan drivers.
+- The suite runs **414 numerical comparisons** across native C++, OpenCL and Vulkan. That includes 378 standard checks and 36 additional checks on four arithmetic operations. Our Linux run used CPU hardware with software OpenCL and Vulkan drivers. Physical GPU validation is still open.
 - Measured [a two-pass versus fused CPU implementation](validation/README.md#optimization-experiment). The fused path took about half the time when only the final result was needed.
 
 ## Re-run validation locally

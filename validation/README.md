@@ -16,9 +16,15 @@ python3 -S validation/check.py vk
 
 Run check.py without arguments for all three. To verify the 13 upstream translations, run `python3 -S validation/regenerate.py /path/to/cuda-samples` with a separate checkout of the linked revision. This verifies source hashes before using temporary extracts. Add `--write` to refresh the ports. The extra fused variant is maintained separately. Use a trusted checkout. The tests compile native code and execute shaders.
 
-The test matrix contains 13 upstream kernels plus one fused variant, three backends and nine lengths (1, 2, 3, 63, 64, 65, 257, 4099 and 131071). All **378 comparisons** passed on Linux x86-64 using native C++, PoCL 7.2 and Mesa llvmpipe. Test inputs are deterministic. Independent Python arithmetic supplies float32 expectations. The runner checks input preservation and NaN padding. OpenCL and Vulkan use the tolerances in the guide. The CPU test checks exact equality. Each line of results.txt covers nine sizes. GPU backend lines end in host-measured microseconds on the largest input. No physical NVIDIA, AMD or Intel GPU was tested.
+The test matrix contains 13 upstream kernels plus one fused variant, three backends and nine lengths (1, 2, 3, 63, 64, 65, 257, 4099 and 131071). All **378 standard comparisons** passed on Linux x86-64 using native C++, PoCL 7.2 and Mesa llvmpipe. Test inputs are deterministic. Independent Python arithmetic supplies float32 expectations. The runner checks input preservation and NaN padding. OpenCL and Vulkan use the tolerances in the guide. The CPU test checks exact equality. Each kernel line of results.txt covers nine sizes, plus three more for the first example of each operation. GPU backend lines end in host-measured microseconds on the largest input. No physical NVIDIA, AMD or Intel GPU was tested.
 
 [Inventory](inventory.json) is a baseline syntax scan, separate from validation. Run `python3 -S validation/inventory.py /path/to/cuda-samples` on the pinned checkout. Of 370 candidate definitions recognized by the heuristic, eight matched the original parser. The opt-in elementwise pass and isolated template extracts extend that baseline. The inventory does not count every kernel or evaluate host code.
+
+## Additional checks
+
+The first representative of addition, squaring, negation and fused negative square also runs at lengths 17, 1025 and 65537. Inputs include zeros, fractions, values up to ±1024 and seeded random numbers. Addition includes exact cancellation. The suite checks numerical equality within the stated tolerances, not the sign bit of zero. These 36 checks bring the full command to **138 comparisons per backend, 414 total**. The runner also runs without a model or external service.
+
+[GitHub compatibility runs](https://github.com/joealter/unlockCUDA/actions/workflows/compatibility.yml) separately exercise intentionally broken arithmetic, padding writes and invalid shader syntax. To reproduce these negative tests locally, run `python3 -S test.py -v`.
 
 ## Optimization experiment
 

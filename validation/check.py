@@ -9,11 +9,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from unlock import build, command, evaluate, compile_kernel
 
 
-def vectors(op):
+def vectors(op, extra=False):
     rng = random.Random(337)
-    for n in [1, 2, 3, 63, 64, 65, 257, 4099, 131071]:
+    lengths = [17, 1025, 65537] if extra else [1, 2, 3, 63, 64, 65, 257, 4099, 131071]
+    for n in lengths:
         k = 2 if op == "add" else 1
         data = array("f", (rng.uniform(-8, 8) for _ in range(k * n)))
+        if extra:
+            rng = random.Random(n)
+            x = array(
+                "f",
+                [0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 1024.0, -1024.0]
+                + [rng.uniform(-100, 100) for _ in range(n - 8)],
+            )
+            y = array("f", (-v if i % 2 else v / 2 for i, v in enumerate(x)))
+            data = x + y if op == "add" else x
         expected = array("f", data)
         expected.extend(
             {
@@ -66,10 +76,16 @@ if __name__ == "__main__":
             for t in ["cl", "vk"]
             if len(sys.argv) == 1 or t in sys.argv[1:]
         }
+        tested = set()
+        count = 0
         for entry, op in operations.items():
             stem = root / "CPU" / entry
             name = stem.name
             suite = list(vectors(op))
+            if op not in tested:
+                suite.extend(vectors(op, extra=True))
+                tested.add(op)
+            count += len(suite)
             if len(sys.argv) == 1 or "cpu" in sys.argv[1:]:
                 native(tmp, stem, suite, name)
                 print(entry, "C++ passed", flush=True)
@@ -82,4 +98,5 @@ if __name__ == "__main__":
                 print(
                     entry, t, *evaluate(exe, compile_kernel(copy, t), suite), flush=True
                 )
-    print(f"PASS — {len(operations)} kernel cases × 9 lengths × {len(engines)+int(len(sys.argv)==1 or 'cpu' in sys.argv[1:])} backends")
+    backends = len(engines) + int(len(sys.argv) == 1 or "cpu" in sys.argv[1:])
+    print(f"PASS — {count*backends} comparisons across {len(operations)} kernel cases")
