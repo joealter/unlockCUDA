@@ -22,7 +22,29 @@ Only `--fetch` contacts GitHub. It downloads both files into a temporary directo
 
 The [OpenCL](project.cl) and [Vulkan](project.comp) translations flatten the launch to one active lane per frequency bin and pack complex velocity components into adjacent floats. The [specialized generator](generate.py) fixes the original 512-square grid, time step 0.09 and viscosity 0.0025. The runner checks 131,584 bins of synthetic spectral inputs, including the zero mode, against transverse projection and checks the input and guard regions. Baseline absolute tolerance is 0.000002.
 
-Maximum absolute differences from the original function on CPU were 0 for Mesa llvmpipe Vulkan and 0.000000179 for PoCL OpenCL. These results cover one stage. Native CUDA, advection, cuFFT, graphics interop and a complete solver run remain untested.
+Maximum absolute differences from the original function on CPU were 0 for Mesa llvmpipe Vulkan and 0.000000179 for PoCL OpenCL. These results cover one stage. See the separate multi-step experiment below for advection and transforms.
+
+## Headless solver
+
+Run from the repository root with Python 3, NumPy, g++, and the usual backend prerequisites. Only this multi-step experiment requires NumPy. No installer downloads any sample. Use either command for an explicit temporary download or substitute `--samples /path/to/cuda-samples` for `--fetch` to stay offline.
+
+    python3 experimental/fluids/solve.py vk --fetch
+    python3 experimental/fluids/solve.py cl --fetch
+
+The [pinned fluidsGL sample](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/5_Domain_Specific/fluidsGL/fluidsGL_kernels.cu) supplies all five reference functions at runtime. The harness verifies the files before compiling a CPU indexing shim in a temporary directory. The reference uses NumPy FFTs and a full-precision bilinear approximation to unnormalized texture reads with clamp addressing. Native CUDA texture precision, cuFFT and graphics interop remain untested.
+
+Start with zero velocity and a particle at each cell center. Apply a center force (0.012, −0.007) with radius 4 on each of three 512×512 steps. The backend runs force, velocity advection, two radix-2 FFT passes per transform, diffusion/projection, normalization and particle transport. Python handles packing, conjugate reconstruction, transfers and dispatch. The stage ports are specialized by hand. The standard translator cannot generate this whole application automatically.
+
+The three-step run passed on PoCL and Mesa llvmpipe. Compare each field against a separately evolving CPU state with absolute error limits of 0.000002 in physical space and 0.0002 in frequency space. Additional step counts via `--steps` are experimental. The harness starts a runner process per dispatch, so elapsed solver time includes substantial overhead.
+
+## Native projection benchmark
+
+On Linux or WSL with an NVIDIA device, a compatible CUDA toolkit (nvcc on PATH), g++ and libcuda.so.1, run the following. For a trusted WSL bridge set UCC_VK_RUNNER to its absolute path first.
+
+    python3 -S experimental/fluids/check.py vk --fetch --compare-cuda --report baseline.json
+    python3 -S experimental/fluids/check.py vk --fetch --compare-cuda --profile stress --report stress.json
+
+This optional CUDA path awaits hardware validation. It compiles the verified external projection function to temporary PTX and uses CUDA device 0. Check that both device names match. Both backends use identical numerical inputs and discard one warmup before nine timed submissions. CUDA restores in-place inputs before each timer. Vulkan reads separate inputs. Host timings include submission and synchronization, exclude compilation and explicit host transfers, and use different APIs (Python CUDA driver calls versus C++ Vulkan). Under WSL the Windows bridge adds a platform difference. These are latency measurements, not isolated GPU execution times or whole-solver frame rates. JSON stays local. Review device text before sharing.
 
 ## Redistribution
 

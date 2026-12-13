@@ -102,7 +102,14 @@ def main():
         type=Path,
         help="local pinned NVIDIA cuda-samples checkout for original CPU comparison",
     )
+    p.add_argument(
+        "--compare-cuda",
+        action="store_true",
+        help="also run the original NVIDIA kernel on CUDA device 0 (Linux/WSL, nvcc)",
+    )
     args = p.parse_args()
+    if args.compare_cuda and not (args.fetch or args.samples):
+        p.error("--compare-cuda requires --fetch or --samples")
     for name in FILES:
         url = FETCH + name
         link = f"\033]8;;{url}\033\\{url}\033]8;;\033\\" if sys.stdout.isatty() else url
@@ -155,6 +162,22 @@ def main():
         ):
             raise ValueError("input or guard damaged")
         metrics = verify(x, result[n : 2 * n], ref, tolerance)
+        if args.compare_cuda:
+            from native import benchmark
+
+            native, stats = benchmark(args.samples, tmp, x)
+            verify(x, native, ref, tolerance)
+            delta = max(abs(a - b) for a, b in zip(native, result[n : 2 * n]))
+            if delta > tolerance:
+                raise ValueError(f"native CUDA comparison failed {delta}")
+            stats["max_backend_difference"] = delta
+            metrics["native_cuda"] = stats
+            print("Native CUDA", stats)
+            if backend == "vk":
+                print(
+                    "Vulkan submit/wait median (us)",
+                    float(device.splitlines()[-1].split("\t")[-1]),
+                )
         if args.report:
             report = dict(
                 status="PASS",

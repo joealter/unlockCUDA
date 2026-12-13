@@ -28,6 +28,17 @@ The separate workgroup suite passed 70 size/backend checks across tiled matrix m
 
 [Fluid kernel validation](experimental/fluids/README.md) compares the shared diffusion and projection stage from NVIDIA’s [fluidsGL](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/5_Domain_Specific/fluidsGL/fluidsGL_kernels.cu#L167-L216) and [fluidsGLES](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/8_Platform_Specific/Tegra/fluidsGLES/fluidsGLES_kernels.cu#L166-L215) against the pinned function running on CPU.
 
+### GeForce RTX 4080 SUPER · fluidsGL projection
+
+User-reported Windows Vulkan results via WSL at [0f43f38](https://github.com/joealter/unlockCUDA/commit/0f43f385739d72211ecba81e872859ab47725485). Each run covers 131,584 spectral bins. The reference for the error column is NVIDIA’s function executed on CPU.
+
+| Profile | Vulkan submit + wait, median µs | Native CUDA median µs | Max absolute error vs CPU |
+| --- | ---: | ---: | ---: |
+| Baseline | 1,316 | Pending | 2.38e-7 |
+| Stress | 1,371 | Pending | 1.14e-5 |
+
+These are host-observed times for one stage. A CUDA speed comparison needs a matched run. [Run the benchmark or the three-step headless solver](experimental/fluids/README.md#headless-solver). The full solver has passed on software Vulkan and OpenCL only.
+
 ## 0.2.1 release notes
 
 [Explore the NVIDIA sample catalog](validation/README.md) · [OpenCL](validation/OpenCL/) · [Vulkan](validation/Vulkan/) · [Known blockers](validation/BLOCKERS.md)
