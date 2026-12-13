@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Compiler-style entry point for portable kernel artifacts."""
+
+from unlock import *
+from translate import parallel
+import tempfile
+
+p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+p.add_argument("source", type=Path)
+p.add_argument("-o", required=True, type=Path)
+p.add_argument("-c", action="store_true", help="emit one kernel artifact")
+p.add_argument("--width", choices=[32, 64, 128], type=int, default=64)
+p.add_argument("--version", action="version", version="Unlock CUDA 0.2.0")
+a = p.parse_args()
+ext = a.o.suffix
+if ext not in (".comp", ".spv", ".cl", ".cpp"):
+    p.error("choose .cpp, .cl, .comp or .spv")
+src = a.source.read_text()
+code = (
+    parallel(src, a.width)
+    if ext == ".cpp"
+    else lower(src, "cl" if ext == ".cl" else "vk", a.width)
+)
+if ext == ".spv":
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "kernel.comp"
+        f.write_text(code)
+        a.o.write_bytes(compile_kernel(f, "vk").read_bytes())
+else:
+    a.o.write_text(code)

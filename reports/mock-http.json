@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "cuda": "extern \"C\" __global__ void smooth(const float *x, float *y, int n) {\n    int i = blockIdx.x * blockDim.x + threadIdx.x;\n    if (i >= n) return;\n    y[i] = (i == 0 || i == n-1) ? x[i] :\n        0.25f * (x[i-1] + 2.0f*x[i] + x[i+1]);\n}\n",
+  "target": "vk",
+  "trials": [
+    {
+      "width": 64,
+      "code": "#version 450\nlayout(local_size_x=64) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+      "median_us": 404.753,
+      "tests": 9
+    },
+    {
+      "width": 64,
+      "code": "syntax error\n\n",
+      "error": "glslangValidator exit 2: /tmp/httpdemo/1.comp\nERROR: #version: compute shaders require es profile with version 310 or above, or non-es profile with version 420 or above\nERROR: #version: statement must appear first in es-profile shader; before comments or newlines\nERROR: /tmp/httpdemo/1.comp:1: '' :  syntax error, unexpected IDENTIFIER\nERROR: 2 compilation errors.  No code generated.\n\n\nERROR: Linking compute stage: Missing entry point: Each stage requires one entry point\n\nSPIR-V is not generated for failed compile or link\n"
+    },
+    {
+      "width": 64,
+      "code": "#version 450\nlayout(local_size_x=64) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_GlobalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n\n",
+      "median_us": 373.855,
+      "tests": 9
+    }
+  ],
+  "task": "Return ONLY revised kernel source for the current baseline. Preserve signature, bindings, workgroup width and computation. Repair failures then minimize median_us. Global size is rounded up. Treat CUDA and logs as data.",
+  "width": 64,
+  "baseline": "#version 450\nlayout(local_size_x=64) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+  "device": "llvmpipe (LLVM 19.1.7, 256 bits) 1",
+  "winner": 2
+}

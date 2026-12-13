@@ -1,0 +1,13 @@
+/tmp/tmpgw_8jwzw/affine.cubin sass -> /tmp/tmpgw_8jwzw/affinecubin
+affine cubin cl ('cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2', 153.113)
+affine cubin vk ('llvmpipe (LLVM 19.1.7, 256 bits) 1', 287.229)
+/tmp/tmpgw_8jwzw/affine.fatbin ptx -> /tmp/tmpgw_8jwzw/affinefatbin
+affine fatbin cl ('cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2', 155.184)
+affine fatbin vk ('llvmpipe (LLVM 19.1.7, 256 bits) 1', 298.171)
+/tmp/tmpgw_8jwzw/add.cubin sass -> /tmp/tmpgw_8jwzw/addcubin
+add cubin cl ('cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2', 152.052)
+add cubin vk ('llvmpipe (LLVM 19.1.7, 256 bits) 1', 414.09)
+/tmp/tmpgw_8jwzw/add.fatbin ptx -> /tmp/tmpgw_8jwzw/addfatbin
+add fatbin cl ('cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2', 171.84)
+add fatbin vk ('llvmpipe (LLVM 19.1.7, 256 bits) 1', 333.479)
+unsupported opcode rejected

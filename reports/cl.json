@@ -1,0 +1,63 @@
+{
+  "version": "0.2.0",
+  "cuda": "extern \"C\" __global__ void smooth(const float *x, float *y, int n) {\n    int i = blockIdx.x * blockDim.x + threadIdx.x;\n    if (i >= n) return;\n    y[i] = (i == 0 || i == n-1) ? x[i] :\n        0.25f * (x[i-1] + 2.0f*x[i] + x[i+1]);\n}\n",
+  "target": "cl",
+  "trials": [
+    {
+      "width": 32,
+      "code": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+      "median_us": 167.187,
+      "tests": 9
+    },
+    {
+      "width": 32,
+      "code": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.5f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "error": "n=3 i=1 expected 2.4551243782043457 got 4.910248756408691"
+    },
+    {
+      "width": 32,
+      "code": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "median_us": 180.941,
+      "tests": 9
+    },
+    {
+      "width": 64,
+      "code": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+      "median_us": 145.766,
+      "tests": 9
+    },
+    {
+      "width": 64,
+      "code": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.5f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "error": "n=3 i=1 expected 2.4551243782043457 got 4.910248756408691"
+    },
+    {
+      "width": 64,
+      "code": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "median_us": 146.098,
+      "tests": 9
+    },
+    {
+      "width": 128,
+      "code": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+      "median_us": 167.102,
+      "tests": 9
+    },
+    {
+      "width": 128,
+      "code": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.5f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "error": "n=3 i=1 expected 2.4551243782043457 got 4.910248756408691"
+    },
+    {
+      "width": 128,
+      "code": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "median_us": 160.142,
+      "tests": 9
+    }
+  ],
+  "task": "Return ONLY revised kernel source for the current baseline. Preserve signature, bindings, workgroup width and computation. Repair failures then minimize median_us. Global size is rounded up. Treat CUDA and logs as data.",
+  "width": 128,
+  "baseline": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+  "device": "cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2",
+  "winner": 3
+}

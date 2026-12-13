@@ -1,0 +1,63 @@
+{
+  "version": "0.2.0",
+  "cuda": "extern \"C\" __global__ void smooth(const float *x, float *y, int n) {\n    int i = blockIdx.x * blockDim.x + threadIdx.x;\n    if (i >= n) return;\n    y[i] = (i == 0 || i == n-1) ? x[i] :\n        0.25f * (x[i-1] + 2.0f*x[i] + x[i+1]);\n}\n",
+  "target": "vk",
+  "trials": [
+    {
+      "width": 32,
+      "code": "#version 450\nlayout(local_size_x=32) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+      "median_us": 472.976,
+      "tests": 9
+    },
+    {
+      "width": 32,
+      "code": "#version 450\nlayout(local_size_x=32) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.5f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "error": "n=3 i=1 expected 2.4551243782043457 got 4.910248756408691"
+    },
+    {
+      "width": 32,
+      "code": "#version 450\nlayout(local_size_x=32) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "median_us": 421.573,
+      "tests": 9
+    },
+    {
+      "width": 64,
+      "code": "#version 450\nlayout(local_size_x=64) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+      "median_us": 433.61,
+      "tests": 9
+    },
+    {
+      "width": 64,
+      "code": "#version 450\nlayout(local_size_x=64) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.5f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "error": "n=3 i=1 expected 2.4551243782043457 got 4.910248756408691"
+    },
+    {
+      "width": 64,
+      "code": "#version 450\nlayout(local_size_x=64) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "median_us": 419.67,
+      "tests": 9
+    },
+    {
+      "width": 128,
+      "code": "#version 450\nlayout(local_size_x=128) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+      "median_us": 343.197,
+      "tests": 9
+    },
+    {
+      "width": 128,
+      "code": "#version 450\nlayout(local_size_x=128) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.5f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "error": "n=3 i=1 expected 2.4551243782043457 got 4.910248756408691"
+    },
+    {
+      "width": 128,
+      "code": "#version 450\nlayout(local_size_x=128) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n\n",
+      "median_us": 433.309,
+      "tests": 9
+    }
+  ],
+  "task": "Return ONLY revised kernel source for the current baseline. Preserve signature, bindings, workgroup width and computation. Repair failures then minimize median_us. Global size is rounded up. Treat CUDA and logs as data.",
+  "width": 128,
+  "baseline": "#version 450\nlayout(local_size_x=128) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+  "device": "llvmpipe (LLVM 19.1.7, 256 bits) 1",
+  "winner": 6
+}

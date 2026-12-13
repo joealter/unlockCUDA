@@ -1,0 +1,40 @@
+name: Compatibility
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 8 * * 1'
+permissions:
+  contents: read
+jobs:
+  kernels:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-latest]
+        python: ['3.12', '3.x']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          check-latest: true
+      - name: Install current distro tools in ephemeral runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ ocl-icd-opencl-dev pocl-opencl-icd libvulkan-dev mesa-vulkan-drivers glslang-tools
+          python -V
+          g++ --version
+          glslangValidator --version
+          dpkg-query -W pocl-opencl-icd mesa-vulkan-drivers
+      - run: python -S test_cpu.py -v
+      - run: python -S test.py -v
+      - run: |
+          for target in cl vk; do
+            python -S unlock.py smooth.cu --target "$target" --agent replay.py --out "$target-run"
+            python -S registry.py "$target-run/report.json" tmp-records MIT
+          done

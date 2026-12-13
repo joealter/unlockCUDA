@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "target": "cl",
+  "width": 64,
+  "cuda": "extern \"C\" __global__ void smooth(const float *x, float *y, int n) {\n    int i = blockIdx.x * blockDim.x + threadIdx.x;\n    if (i >= n) return;\n    y[i] = (i == 0 || i == n-1) ? x[i] :\n        0.25f * (x[i-1] + 2.0f*x[i] + x[i+1]);\n}\n",
+  "code": "__kernel void execute(__global float *ucdata,int n){\n    int i = (int)get_group_id(0) * (int)get_local_size(0) + (int)get_local_id(0);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+  "device": "cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2",
+  "seed": 8801,
+  "reference": "serial C++",
+  "license": "MIT"
+}

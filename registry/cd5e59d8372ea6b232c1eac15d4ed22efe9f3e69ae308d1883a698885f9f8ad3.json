@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "target": "vk",
+  "width": 128,
+  "cuda": "extern \"C\" __global__ void smooth(const float *x, float *y, int n) {\n    int i = blockIdx.x * blockDim.x + threadIdx.x;\n    if (i >= n) return;\n    y[i] = (i == 0 || i == n-1) ? x[i] :\n        0.25f * (x[i-1] + 2.0f*x[i] + x[i+1]);\n}\n",
+  "code": "#version 450\nlayout(local_size_x=128) in;\nlayout(set=0,binding=0,std430) buffer Storage { float ucdata[]; };\nlayout(push_constant) uniform Params { int n; };\nvoid main(){\n    int i = int(gl_WorkGroupID.x) * int(gl_WorkGroupSize.x) + int(gl_LocalInvocationID.x);\n    if (i >= n) return;\n    ucdata[1*n+(i)] = (i == 0 || i == n-1) ? ucdata[0*n+(i)] :\n        0.25f * (ucdata[0*n+(i-1)] + 2.0f*ucdata[0*n+(i)] + ucdata[0*n+(i+1)]);\n}\n",
+  "device": "llvmpipe (LLVM 19.1.7, 256 bits) 1",
+  "seed": 8801,
+  "reference": "serial C++",
+  "license": "MIT"
+}

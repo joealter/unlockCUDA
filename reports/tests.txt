@@ -1,0 +1,14 @@
+test_cl (__main__.Tests.test_cl) ... cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 smooth.cu 9 passed
+cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 add.cu 9 passed
+cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 affine.cu 9 passed
+ok
+test_unsupported (__main__.Tests.test_unsupported) ... ok
+test_vk (__main__.Tests.test_vk) ... llvmpipe (LLVM 19.1.7, 256 bits) 1 smooth.cu 9 passed
+llvmpipe (LLVM 19.1.7, 256 bits) 1 add.cu 9 passed
+llvmpipe (LLVM 19.1.7, 256 bits) 1 affine.cu 9 passed
+ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 9.278s
+
+OK

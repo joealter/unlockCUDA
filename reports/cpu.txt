@@ -1,0 +1,9 @@
+test_threaded (__main__.Native.test_threaded) ... add passed
+smooth passed
+affine passed
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.786s
+
+OK

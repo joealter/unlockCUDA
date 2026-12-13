@@ -1,0 +1,53 @@
+# Unlock CUDA
+
+**Free the world's GPU code.**
+
+*Vibe coded in Astra by Joe Alter.*
+
+What if you could take a CUDA kernel you wrote fifteen years ago, run it on the CPU in your laptop, and then try it on another vendor's GPU without rewriting it twice?
+
+Unlock CUDA is an open-source experiment in making that possible. The goal is to preserve the work people have already put into scientific computing, graphics, simulation and machine learning.
+
+**Version 0.2.0 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, shared memory, warp operations and CUDA libraries are outside this release.
+
+## Try it on a CPU
+
+From the project directory on Linux, translate [vector addition](add.cu) and compile it into a shared library. You'll need Python 3 and a C++17 compiler. No GPU, CUDA toolkit, Python packages or AI account required.
+
+```bash
+python3 ucc.pyz -c add.cu -o add.cpp
+g++ -std=c++17 -O3 -pthread -shared -fPIC add.cpp -o add.so
+python3 -S test_cpu.py -v
+```
+
+Open `add.cpp` to inspect the generated code. The test command independently translates and checks vector addition, smoothing and an affine transform. A successful run ends with `OK`.
+
+To generate OpenCL C or a Vulkan compute shader from the same source, change the output extension.
+
+```bash
+python3 ucc.pyz -c add.cu -o add.cl
+python3 ucc.pyz -c add.cu -o add.comp
+```
+
+## Where AI fits
+
+The first translation is a starting point. CUDA Loop can give a coding model the original kernel, a candidate port, compiler errors, examples of wrong answers and measured timings. The model proposes another implementation. The runner tests it and keeps the fastest candidate that passed.
+
+You can inspect [a recorded run](reports/cl.json) where the first proposed edit doubled an output. The runner caught it on a three-element input. The recorded edits were scripted to exercise the feedback loop.
+
+## What we've verified
+
+| Path | Evidence in this release |
+|---|---|
+| [Native CPU](reports/cpu.txt) | Three kernels passed on Linux x86-64 |
+| [OpenCL and Vulkan](reports/tests.txt) | The same three passed on PoCL and Mesa software drivers |
+| [Experimental binary import](reports/binary.txt) | Two specific kernel patterns recovered from CUDA 12.8 fatbins and sm_80 cubins |
+| [AI adapter](reports/mock-http.json) | Mock HTTP service returned a broken shader and then a correction |
+
+The reference is a serial CPU interpretation of the source. Physical GPU results, comparisons against NVIDIA execution and live model benchmarks are still needed. Review generated code before use. Run the optional model loop in an isolated environment because it executes generated code.
+
+## Help unlock the next kernel
+
+The most useful contribution right now is a small kernel you can share, an input and the expected output. A case that fails is especially valuable. If you have physical GPU hardware, we'd also welcome a reproducible test report with your device and driver versions.
+
+[Supported versions and setup](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Report a kernel issue](https://github.com/joealter/unlockCUDA/issues/new?template=kernel.md) · [MIT license](LICENSE)

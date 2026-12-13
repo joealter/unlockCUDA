@@ -1,0 +1,34 @@
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <vector>
+using namespace std;
+#ifdef CPU
+#include "reference.inc"
+#else
+#include BACKEND
+#endif
+int main(int argc, char **argv) {
+  if (argc != 5)
+    return 2;
+  int n = atoi(argv[2]), width = atoi(argv[3]), inputs = atoi(argv[4]);
+  if (n < 1 || n > 16777216 || width < 1 || width > 1024 || inputs < 1 ||
+      inputs > 2)
+    return 2;
+  vector<float> data(n * (inputs + 1) + width);
+  size_t bytes = data.size() * sizeof(float);
+  if (!cin.read((char *)data.data(), bytes))
+    return 3;
+#ifdef CPU
+  run(data.data(), n);
+#else
+  ifstream f(argv[1], ios::binary);
+  string code((istreambuf_iterator<char>(f)), {});
+  if (code.empty())
+    return 4;
+  execute(data.data(), bytes, n, width, code);
+#endif
+  cout.write((char *)data.data(), bytes);
+}
