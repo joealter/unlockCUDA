@@ -16,7 +16,7 @@ Only `--fetch` contacts GitHub. It downloads both files into a temporary directo
 
 ## Test settings
 
-[settings.json](settings.json) defines reproducible profiles. The default baseline uses seed 757 and inputs from −1 to 1. Stress uses seed 4080 and 64 times the amplitude and absolute tolerance. Both use identical solver constants and launch width. Add `--profile stress --report stress.json` to either command for a higher-amplitude test and a local report. Reports are created only after verification and never overwrite an existing file. No results are uploaded.
+[settings.json](settings.json) defines reproducible profiles. The default baseline uses seed 757 and inputs from −1 to 1. Stress uses seed 4080 and 64 times the amplitude and absolute tolerance. Both use identical solver constants and launch width. Add `--profile stress --report stress.json` to either command for a higher-amplitude test and a local report. Reports are created only after verification and never overwrite an existing file. A collision adds a numeric suffix to the filename. No results are uploaded.
 
 ## What passed
 
@@ -35,7 +35,7 @@ The [pinned fluidsGL sample](https://github.com/NVIDIA/cuda-samples/blob/0ec046d
 
 Start with zero velocity and a particle at each cell center. Apply a center force (0.012, −0.007) with radius 4 on each of three 512×512 steps. The backend runs force, velocity advection, two radix-2 FFT passes per transform, diffusion/projection, normalization and particle transport. Python handles packing, conjugate reconstruction, transfers and dispatch. The stage ports are specialized by hand. The standard translator cannot generate this whole application automatically.
 
-The three-step run passed on PoCL and Mesa llvmpipe. Compare each field against a separately evolving CPU state with absolute error limits of 0.000002 in physical space and 0.0002 in frequency space. Additional step counts via `--steps` are experimental. The harness starts a runner process per dispatch, so elapsed solver time includes substantial overhead.
+The three-step run passed on PoCL, Mesa llvmpipe and a user-reported RTX 4080 SUPER Vulkan run. Compare each field against a separately evolving CPU state with absolute error limits of 0.000002 in physical space and 0.0002 in frequency space. Additional step counts via `--steps` are experimental. The harness starts a runner process per dispatch, so elapsed solver time includes substantial overhead.
 
 ## Native projection benchmark
 
@@ -44,7 +44,7 @@ On Linux or WSL with an NVIDIA device, a compatible CUDA toolkit (nvcc on PATH),
     python3 -S experimental/fluids/check.py vk --fetch --compare-cuda --report baseline.json
     python3 -S experimental/fluids/check.py vk --fetch --compare-cuda --profile stress --report stress.json
 
-This optional CUDA path awaits hardware validation. It compiles the verified external projection function to temporary PTX and uses CUDA device 0. Check that both device names match. Both backends use identical numerical inputs and discard one warmup before nine timed submissions. CUDA restores in-place inputs before each timer. Vulkan reads separate inputs. Host timings include submission and synchronization, exclude compilation and explicit host transfers, and use different APIs (Python CUDA driver calls versus C++ Vulkan). Under WSL the Windows bridge adds a platform difference. These are latency measurements, not isolated GPU execution times or whole-solver frame rates. JSON stays local. Review device text before sharing.
+The [RTX 4080 SUPER results](../../README.md#geforce-rtx-4080-super--fluidsgl-projection) cover both profiles. It compiles the verified external projection function to temporary PTX and uses CUDA device 0. Check that both device names match. Both backends use identical numerical inputs and discard one warmup before nine timed submissions. CUDA restores in-place inputs before each timer. Vulkan reads separate inputs. Host timings include submission and synchronization, exclude compilation and explicit host transfers, and use different APIs (Python CUDA driver calls versus C++ Vulkan). Under WSL the Windows bridge adds a platform difference. These are latency measurements, not isolated GPU execution times or whole-solver frame rates. JSON stays local. Review device text before sharing.
 
 ## Redistribution
 

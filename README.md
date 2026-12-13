@@ -30,14 +30,16 @@ The separate workgroup suite passed 70 size/backend checks across tiled matrix m
 
 ### GeForce RTX 4080 SUPER · fluidsGL projection
 
-User-reported Windows Vulkan results via WSL at [0f43f38](https://github.com/joealter/unlockCUDA/commit/0f43f385739d72211ecba81e872859ab47725485). Each run covers 131,584 spectral bins. The reference for the error column is NVIDIA’s function executed on CPU.
+User-reported at [20c8bff](https://github.com/joealter/unlockCUDA/commit/20c8bffb4d6e94840aa9e9ca614e79578227f406) on Windows Vulkan via a WSL bridge and native CUDA 13.3 under WSL. Both backends agreed within tolerance across 131,584 spectral bins per profile.
 
-| Profile | Vulkan submit + wait, median µs | Native CUDA median µs | Max absolute error vs CPU |
-| --- | ---: | ---: | ---: |
-| Baseline | 1,316 | Pending | 2.38e-7 |
-| Stress | 1,371 | Pending | 1.14e-5 |
+| Profile | Vulkan submit + wait, median µs | CUDA launch + sync, median µs | Max absolute Vulkan–CUDA difference | Tolerance |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 1,294 | 35.590 | 2.38e-7 | 2e-6 |
+| Stress | 1,272 | 45.968 | 9.54e-6 | 1.28e-4 |
 
-These are host-observed times for one stage. A CUDA speed comparison needs a matched run. [Run the benchmark or the three-step headless solver](experimental/fluids/README.md#headless-solver). The full solver has passed on software Vulkan and OpenCL only.
+These host timings include synchronization and use different memory paths. They cannot isolate GPU execution time. Both rows come from console output. The stress run completed numerical checks before an existing report filename blocked saving.
+
+The [three-step headless solver](experimental/fluids/README.md#headless-solver) also passed on this card using Vulkan against a separate CPU reference, plus software Vulkan and OpenCL. The native CUDA comparison covers projection alone.
 
 ## 0.2.1 release notes
 

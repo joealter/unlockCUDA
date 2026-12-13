@@ -192,8 +192,19 @@ def main():
                 original_cpu_checked=ref is not None,
                 metrics=metrics,
             )
-            with args.report.open("x") as output:
-                json.dump(report, output, indent=2, allow_nan=False)
+            path = args.report
+            index = 0
+            while True:
+                try:
+                    with path.open("x") as output:
+                        json.dump(report, output, indent=2, allow_nan=False)
+                    print("Saved", path)
+                    break
+                except FileExistsError:
+                    index += 1
+                    path = args.report.with_name(
+                        f"{args.report.stem}-{index}{args.report.suffix}"
+                    )
         print("PASS", backend, "diffuseProject_k", BINS, "complex velocity bins")
 
 
