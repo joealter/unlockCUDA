@@ -6,6 +6,8 @@
 
 **Timing note.** Earlier PTX benchmark results were unreliable because collecting timings too frequently added overhead.
 
+[Plot a working-set sweep or tune a local PTX build](experimental/ptx/README.md#measure-working-set-effects). Developers can share a reviewed GPU timing summary through GitHub. No automatic uploads.
+
 *Vibe coded in Astra by Joe Alter.*
 
 What if you could take a CUDA kernel you wrote fifteen years ago, run it on the CPU in your laptop, and then try it on another vendor's GPU without rewriting it twice?

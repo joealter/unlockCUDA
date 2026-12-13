@@ -125,3 +125,55 @@ plus runtime, staging and host memory.
   Energy is a control. Its generated arithmetic stays the same in all
   three modes. OpenCL argument binding occurs before the warmup in all
   modes, so use a fresh baseline when comparing translation changes.
+
+## Measure working-set effects
+
+    bash experimental/fluids/profile-wsl.sh --ptx --opencl --sweep --rounds 3 --community --report "unlockCUDA-sweep-$(date +%s).json"
+
+For native Linux replace the shell wrapper through `--ptx` with
+`python3 -S experimental/ptx/benchmark.py`. Add `--vk-only` to skip
+CUDA. Leave off `--opencl` to skip OpenCL. The sweep replaces `--large`.
+
+Each round runs two kernels at twelve sizes with eight and sixteen
+independent buffer sets. Both arms issue 16 warmup and 144 timed dispatches.
+The eight-slot arm reuses each set twice per batch. Both Vulkan arms have
+the same midpoint barrier to order writes. A separate host timer brackets
+each interval. All final slots are checked. Setup, readback and plotting
+occur outside the measured interval.
+
+The JSON keeps raw round results. The matching SVG plots host-observed
+throughput in billions of elements per second. Each point counts input
+and output float bytes across the active buffers, excluding guard bytes.
+The dashed 64 MiB reference is a hypothesis for the original test GPU.
+Compare the same element count across the two panels for each kernel.
+A slowdown near the same footprint at different element counts suggests
+a cache effect. This does not measure cache hits or prove a cause.
+Scheduling, driver optimizations and memory placement can also matter.
+
+## Tune a local build
+
+    bash experimental/fluids/profile-wsl.sh --ptx --opencl --tune-build "run/ptx-$(date +%s)" --large --subgroup --rounds 5 --community
+
+This opt-in build loop uses only the two bundled kernels. It checks Vulkan
+and optional OpenCL against CPU expectations. It needs no native CUDA run.
+The loop alternates trial order and picks the lowest median host time for
+each backend, kernel and size. Energy has one translation. Blocksum compares
+baseline, alternating tiles and optionally Vulkan subgroups. A rejected
+subgroup candidate is excluded. A failed required path stops the build.
+Check for near ties and repeat on an idle GPU before relying on a winner.
+
+A fresh directory contains selected SPIR-V and OpenCL C files plus a
+manifest with hashes, devices, variants and measured medians. A subgroup
+winner requires compatible hardware. Rebuild after changing device or driver.
+No build installs a default or downloads community profiles.
+
+### Share results
+
+The optional `--community` flag writes a local Markdown summary beside the
+sweep report or inside the build folder. Review the device and driver labels,
+backend, kernel, variant, element and slot counts, footprint, rounds and
+median timings. The summary excludes source code, paths and raw logs.
+Nothing is uploaded. To contribute, paste the reviewed Markdown into a
+[public GitHub issue](https://github.com/joealter/unlockCUDA/issues/new?title=PTX%20benchmark).
+GitHub shows your account name. Failed and incomplete runs do not produce
+a performance summary. Treat community timings as leads for local testing.

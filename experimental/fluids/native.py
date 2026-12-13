@@ -115,8 +115,10 @@ def benchmark(root, tmp, x, profile_gpu=False):
     )
 
 
-def graph_batch(call, fn, channels, values, expected, *, packed=None):
+def graph_batch(call, fn, channels, values, expected, *, packed=None, slots=16):
     """Time 16 independent projections or packed PTX maps in a single graph."""
+    if slots not in (8, 16) or (slots != 16 and not packed):
+        raise ValueError("invalid slot count")
     count = 16
     stream, graph, instance, begin, end = (ct.c_void_p() for _ in range(5))
     call("cuStreamCreate", ct.byref(stream), 1)
@@ -124,9 +126,9 @@ def graph_batch(call, fn, channels, values, expected, *, packed=None):
         call("cuEventCreate", ct.byref(event), 0)
     size = len(channels[0]) * 4
     buffers = [ct.c_uint64() for _ in channels]
-    inputs = [a * count for a in channels]
+    inputs = [a * slots for a in channels]
     for ptr in buffers:
-        call("cuMemAlloc_v2", ct.byref(ptr), ct.c_size_t(size * count))
+        call("cuMemAlloc_v2", ct.byref(ptr), ct.c_size_t(size * slots))
     dims = (5, 8, 1, 64, 4, 1)
     if packed:
         n, w, k = packed
@@ -135,7 +137,7 @@ def graph_batch(call, fn, channels, values, expected, *, packed=None):
         dims = ((n + w - 1) // w, 1, 1, w, 1, 1)
     call("cuStreamBeginCapture_v2", stream, 0)
     for i in range(count):
-        args = [ct.c_uint64(p.value + i * size) for p in buffers] + values[2:]
+        args = [ct.c_uint64(p.value + (i % slots) * size) for p in buffers] + values[2:]
         if packed:
             base = args[0].value
             args = [ct.c_uint64(base + 4 * n * j) for j in range(k + 1)] + [ct.c_int(n)]
@@ -151,7 +153,7 @@ def graph_batch(call, fn, channels, values, expected, *, packed=None):
                 "cuMemcpyHtoD_v2",
                 ptr,
                 ct.c_void_p(a.buffer_info()[0]),
-                ct.c_size_t(size * count),
+                ct.c_size_t(size * slots),
             )
         call("cuCtxSynchronize")
         if packed:
@@ -177,9 +179,9 @@ def graph_batch(call, fn, channels, values, expected, *, packed=None):
             "cuMemcpyDtoH_v2",
             ct.c_void_p(out.buffer_info()[0]),
             ptr,
-            ct.c_size_t(size * count),
+            ct.c_size_t(size * slots),
         )
-        if out.tobytes() != ref.tobytes() * count:
+        if out.tobytes() != ref.tobytes() * slots:
             raise ValueError("CUDA graph batch differs from single launch")
         call("cuMemFree_v2", ptr)
     for event in (() if packed else (begin, end)):

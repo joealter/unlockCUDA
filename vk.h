@@ -67,7 +67,8 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   if (batch > 1 && (bytes > (hostOnly ? 16u : 8u) * 1024 * 1024 || n < 65536 ||
                     bytes % props.limits.minStorageBufferOffsetAlignment))
     exit(9);
-  bytes *= batch;
+  const uint32_t slotsUsed = sweepSlots ? sweepSlots : batch;
+  bytes *= slotsUsed;
   bi.size = bytes;
   bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
   if (!vkMode.empty())
@@ -110,7 +111,7 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   VK(vkBindBufferMemory(dev, buf, memory, 0));
   void *mapped;
   VK(vkMapMemory(dev, memory, 0, bytes, 0, &mapped));
-  for (uint32_t i=0; i<batch; ++i)
+  for (uint32_t i=0; i<slotsUsed; ++i)
     memcpy(static_cast<char *>(mapped) + single*i, data, single);
   // For profiling, stage into a separate local buffer if no local mapping exists.
   const bool staged = (vkMode == "local" || batch > 1) &&
@@ -246,7 +247,15 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   if (queries) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries, 0);
   for (uint32_t i=0; i<batch; ++i) {
     if (batch > 1) {
-      uint32_t offset = uint32_t(i * single);
+      // Apply the same write ordering to both sweep arms.
+      if (sweepSlots && i == 8) {
+        VkMemoryBarrier order{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        order.srcAccessMask = order.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             0, 1, &order, 0, nullptr, 0, nullptr);
+      }
+      uint32_t offset = uint32_t((i % slotsUsed) * single);
       vkCmdBindDescriptorSets(cb, point, pipelineLayout, 0, 1, &set, 1, &offset);
     }
     vkCmdDispatch(cb, (n + w - 1) / w, 1, 1);
@@ -295,7 +304,7 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   if (!vkMode.empty()) {
     if (staged) transfer(false);
     memcpy(data, mapped, single);
-    for (uint32_t i=1; i<batch; ++i) {
+    for (uint32_t i=1; i<slotsUsed; ++i) {
       if (memcmp(data, static_cast<char *>(mapped) + single*i, single)) {
         cerr << "Mismatch in Vulkan batch slot " << i;
         exit(10);

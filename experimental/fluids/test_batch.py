@@ -43,7 +43,7 @@ class Batch(unittest.TestCase):
         )
 
     def test_packed(self):
-        for k in (1, 2):
+        for k, count in [(1, 8), (2, 8), (1, 16), (2, 16)]:
             n, w = 64, 64
             raw = array("f", [1] * (k * n) + [float("nan")] * (n + w))
             ref = raw[:]
@@ -63,7 +63,9 @@ class Batch(unittest.TestCase):
                 elif op == "cuLaunchKernel":
                     self.assertEqual(args[1:7], (1, 1, 1, 64, 1, 1))
                     self.assertEqual(ct.c_int.from_address(args[-2][-1]).value, n)
-                    base = ct.addressof(buffers[0]) + len(slots) * len(raw) * 4
+                    base = (
+                        ct.addressof(buffers[0]) + (len(slots) % count) * len(raw) * 4
+                    )
                     ptrs = [ct.c_uint64.from_address(p).value for p in args[-2][:-1]]
                     self.assertEqual(ptrs, [base + 4 * n * i for i in range(k + 1)])
                     slots.append(ptrs[-1])
@@ -74,7 +76,9 @@ class Batch(unittest.TestCase):
                 elif op == "cuMemcpyDtoH_v2":
                     ct.memmove(args[0], args[1].value, args[2].value)
 
-            stats = graph_batch(driver, None, [raw], [], [ref], packed=(n, w, k))
+            stats = graph_batch(
+                driver, None, [raw], [], [ref], packed=(n, w, k), slots=count
+            )
             self.assertEqual(stats["dispatches"], 144)
             self.assertFalse(any(op.startswith("cuEvent") for op in ops))
             start = ops.index("cuStreamSynchronize")
