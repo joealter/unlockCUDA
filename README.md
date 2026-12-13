@@ -10,6 +10,12 @@ Unlock CUDA is an open-source experiment in making that possible. The goal is to
 
 **Version 0.2.1 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, shared memory, warp operations and CUDA libraries are outside this release.
 
+## Need help?
+
+[Download the offline helper](https://github.com/joealter/unlockCUDA/raw/refs/heads/main/help/index.html) or double-click `help/index.html` in the checkout. Ask about Ubuntu setup, WSL, a missing header, or any catalog entry. It uses built-in guidance. **Copy for Codex** prepares a prompt to review and paste yourself. No account or installation is needed to use the guide.
+
+[Workgroup experiments](experimental/README.md) include tiled matrix multiplication, transpose and reduction. These are hand-written experiments outside the translator and standard validation suite.
+
 ## 0.2.1 release notes
 
 [Explore the NVIDIA sample catalog](validation/README.md) · [OpenCL](validation/OpenCL/) · [Vulkan](validation/Vulkan/) · [Known blockers](validation/BLOCKERS.md)
@@ -17,7 +23,7 @@ Unlock CUDA is an open-source experiment in making that possible. The goal is to
 We've expanded our validation library to include **212 of NVIDIA's public CUDA sample projects**. We've translated and optimized selected kernels from **12 projects** for OpenCL and Vulkan. You can find the results, optimization notes and links to the originals in the [validation folder](validation/). The remaining 200 projects are indexed for future work.
 
 - Added `--elementwise` for isolated float32 kernels. The translator checks the actual expression before flattening supported grid-stride loops, so a square stays a square. The output pointer follows all inputs in the generated interface.
-- The suite runs **414 numerical comparisons** across native C++, OpenCL and Vulkan. That includes 378 standard checks and 36 additional checks on four arithmetic operations. Our Linux run used CPU hardware with software OpenCL and Vulkan drivers. Physical GPU validation is still open.
+- The suite runs **414 numerical comparisons** across native C++, OpenCL and Vulkan. That includes 378 standard checks and 36 additional checks on four arithmetic operations. Our Linux run used CPU hardware with software OpenCL and Vulkan drivers. A separate [RTX 4080 SUPER hardware run](validation/RTX4080-SUPER.md) passed all **138 Vulkan comparisons**.
 - Measured [a two-pass versus fused CPU implementation](validation/README.md#optimization-experiment). The fused path took about half the time when only the final result was needed.
 
 ## Re-run validation locally
@@ -98,7 +104,7 @@ You can inspect [a recorded run](reports/cl.json) where the first proposed edit 
 | [Experimental binary import](reports/binary.txt) | Two specific kernel patterns recovered from CUDA 12.8 fatbins and sm_80 cubins |
 | [AI adapter](reports/mock-http.json) | Mock HTTP service returned a broken shader and then a correction |
 
-The reference is a serial CPU interpretation of the source. Physical GPU results, comparisons against NVIDIA execution and live model benchmarks are still needed. Review generated code before use. Run the optional model loop in an isolated environment because it executes generated code.
+The sample suite uses independent Python arithmetic. The original examples use a serial CPU reference. Comparisons with native CUDA execution and live model benchmarks are still needed. Review generated code before use. Run the optional model loop in an isolated environment because it executes generated code.
 
 ## Help unlock the next kernel
 

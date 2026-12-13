@@ -32,7 +32,7 @@ Call the exported C function void add(const float *a, const float *b, float *out
 | CUDA binary import | Toolkit 12.8 Update 1, nvcc 12.8.93, cuobjdump 12.8.90, PTX 8.7, sm_80 | Experimental single-entry examples only |
 | AI | Local chat completions HTTP interface | Tested with a mock and offline replay. No live model benchmark |
 
-The test host used CPU software drivers. Physical GPUs and CUDA device execution remain unverified. The CUDA fixture build required an unsupported-host-compiler override and a local noexcept patch to four CUDA math declarations for glibc compatibility. No modified NVIDIA headers or tools are distributed. Prefer a toolkit-supported host compiler. The weekly compatibility matrix explores new versions. Passing results require review before expanding this table.
+The original test host used CPU software drivers. A [separate Vulkan hardware run](../validation/RTX4080-SUPER.md) used a Windows executable from WSL on an RTX 4080 SUPER. The default Linux runner did not select that GPU. Native CUDA comparisons remain unverified. The CUDA fixture build required an unsupported-host-compiler override and a local noexcept patch to four CUDA math declarations for glibc compatibility. No modified NVIDIA headers or tools are distributed. Prefer a toolkit-supported host compiler. The weekly compatibility matrix explores new versions. Passing results require review before expanding this table.
 
 ## Verify and optimize
 
