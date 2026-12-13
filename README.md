@@ -42,7 +42,7 @@ Start a comment or reply with `@cuBot ` and a question (up to 1,500 characters).
 
 **Catch up** with `@cuBot recap` as a reply. This summarizes up to eight recent public cuBot exchanges in that thread, including other participants’ bot-directed questions. It skips ordinary conversation. Answers link back to the question.
 
-OpenAI receives your public question, the selected exchanges and excerpts from project documentation. cuBot rebuilds context from GitHub each time. Keep private code, credentials and personal details out of comments.
+OpenAI receives your public question, the selected exchanges, documentation and up to two short excerpts from public project code or test records. Related-file links point to the exact commit and lines used. These are recorded results, not fresh tests. cuBot rebuilds context from GitHub each time. Keep private code, credentials and personal details out of comments.
 
 The pilot reserves up to 100 model requests per UTC day across all users. Pending or failed runs can use a slot. If the limit is reached or the count cannot be verified, cuBot may stay silent. Local compilation and validation are independent of this pilot.
 
