@@ -46,7 +46,8 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   vkGetDeviceQueue(dev, family, 0, &q);
   VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
   const size_t single = bytes;
-  const uint32_t batch = vkMode == "batch16" ? 16 : 1;
+  const bool hostOnly = vkMode == "host144";
+  const uint32_t batch = (hostOnly || vkMode == "batch16") ? 16 : 1;
   if (batch > 1 && (bytes > 8 * 1024 * 1024 || n < 65536 ||
                     bytes % props.limits.minStorageBufferOffsetAlignment))
     exit(9);
@@ -212,12 +213,13 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   if (staged) transfer(true);
   const unsigned bits = families[family].timestampValidBits;
   VkQueryPool queries = VK_NULL_HANDLE;
-  if (!vkMode.empty() && bits) {
+  if (!hostOnly && !vkMode.empty() && bits) {
     VkQueryPoolCreateInfo qc{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     qc.queryType = VK_QUERY_TYPE_TIMESTAMP;
     qc.queryCount = 2;
     VK(vkCreateQueryPool(dev, &qc, nullptr, &queries));
   }
+  if (hostOnly) begin.flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT;
   VK(vkBeginCommandBuffer(cb, &begin));
   if (queries) vkCmdResetQueryPool(cb, queries, 0, 2);
   auto point = VK_PIPELINE_BIND_POINT_COMPUTE;
@@ -247,7 +249,17 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   submit.commandBufferCount = 1;
   submit.pCommandBuffers = &cb;
   vector<double> times, gpuTimes;
-  for (int i = 0; i < (n >= 65536 ? 10 : 1); i++) {
+  if (hostOnly) {
+    // The compute barrier at the end of each replay orders slot reuse.
+    VK(vkQueueSubmit(q, 1, &submit, VK_NULL_HANDLE));
+    VK(vkQueueWaitIdle(q));
+    auto start = chrono::steady_clock::now();
+    for (int replay = 0; replay < 9; ++replay)
+      VK(vkQueueSubmit(q, 1, &submit, VK_NULL_HANDLE));
+    VK(vkQueueWaitIdle(q));
+    auto elapsed = chrono::steady_clock::now() - start;
+    times.push_back(chrono::duration<double, micro>(elapsed).count() / 9);
+  } else for (int i = 0; i < (n >= 65536 ? 10 : 1); i++) {
     auto start = chrono::steady_clock::now();
     VK(vkQueueSubmit(q, 1, &submit, VK_NULL_HANDLE));
     VK(vkQueueWaitIdle(q));

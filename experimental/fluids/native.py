@@ -120,7 +120,7 @@ def graph_batch(call, fn, channels, values, expected, *, packed=None):
     count = 16
     stream, graph, instance, begin, end = (ct.c_void_p() for _ in range(5))
     call("cuStreamCreate", ct.byref(stream), 1)
-    for event in (begin, end):
+    for event in (() if packed else (begin, end)):
         call("cuEventCreate", ct.byref(event), 0)
     size = len(channels[0]) * 4
     buffers = [ct.c_uint64() for _ in channels]
@@ -145,7 +145,7 @@ def graph_batch(call, fn, channels, values, expected, *, packed=None):
     call("cuGraphInstantiateWithFlags", ct.byref(instance), graph, ct.c_uint64(0))
     elapsed = ct.c_float()
     host, gpu = [], []
-    for _ in range(10):
+    for _ in range(1 if packed else 10):
         for ptr, a in zip(buffers, inputs):
             call(
                 "cuMemcpyHtoD_v2",
@@ -154,6 +154,16 @@ def graph_batch(call, fn, channels, values, expected, *, packed=None):
                 ct.c_size_t(size * count),
             )
         call("cuCtxSynchronize")
+        if packed:
+            # PTX maps overwrite outputs and leave their inputs intact.
+            call("cuGraphLaunch", instance, stream)
+            call("cuStreamSynchronize", stream)
+            start = time.perf_counter_ns()
+            for _ in range(9):
+                call("cuGraphLaunch", instance, stream)
+            call("cuStreamSynchronize", stream)
+            total = (time.perf_counter_ns() - start) / 1000
+            break
         start = time.perf_counter_ns()
         call("cuEventRecord", begin, stream)
         call("cuGraphLaunch", instance, stream)
@@ -172,11 +182,13 @@ def graph_batch(call, fn, channels, values, expected, *, packed=None):
         if out.tobytes() != ref.tobytes() * count:
             raise ValueError("CUDA graph batch differs from single launch")
         call("cuMemFree_v2", ptr)
-    for event in (begin, end):
+    for event in (() if packed else (begin, end)):
         call("cuEventDestroy_v2", event)
     call("cuGraphExecDestroy", instance)
     call("cuGraphDestroy", graph)
     call("cuStreamDestroy_v2", stream)
+    if packed:
+        return dict(dispatches=144, host_total_us=total, host_mean_us=total / 144)
     return dict(
         count=count,
         host_median_us=statistics.median(host[1:]),

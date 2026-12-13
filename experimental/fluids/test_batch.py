@@ -51,7 +51,10 @@ class Batch(unittest.TestCase):
             slots = []
             buffers = []
 
+            ops = []
+
             def driver(op, *args):
+                ops.append(op)
                 if op == "cuMemAlloc_v2":
                     buffers.append(ct.create_string_buffer(args[1].value))
                     args[0]._obj.value = ct.addressof(buffers[0])
@@ -71,7 +74,14 @@ class Batch(unittest.TestCase):
                 elif op == "cuMemcpyDtoH_v2":
                     ct.memmove(args[0], args[1].value, args[2].value)
 
-            graph_batch(driver, None, [raw], [], [ref], packed=(n, w, k))
+            stats = graph_batch(driver, None, [raw], [], [ref], packed=(n, w, k))
+            self.assertEqual(stats["dispatches"], 144)
+            self.assertFalse(any(op.startswith("cuEvent") for op in ops))
+            start = ops.index("cuStreamSynchronize")
+            self.assertEqual(
+                ops[start + 1 : start + 11],
+                ["cuGraphLaunch"] * 9 + ["cuStreamSynchronize"],
+            )
 
     def test_replay(self):
         result = self.trial()

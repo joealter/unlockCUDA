@@ -22,7 +22,8 @@ int main(int argc, char **argv) {
 #ifdef UCC_VK_PROFILE
   if (argc == 6) {
     vkMode = argv[5];
-    if (vkMode != "first" && vkMode != "local" && vkMode != "batch16")
+    if (vkMode != "first" && vkMode != "local" && vkMode != "batch16" &&
+        vkMode != "host144")
       return 2;
   } else
 #endif

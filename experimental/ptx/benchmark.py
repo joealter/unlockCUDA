@@ -63,7 +63,7 @@ def main():
                     command([sys.executable, "-S", ROOT / "ucc.pyz", src, "-o", source])
                 for case in suite(k, formula, (65536, 262144)):
                     params, raw, ref = case
-                    output, log = command([exe, shader, *params, "batch16"], raw)
+                    output, log = command([exe, shader, *params, "host144"], raw)
                     got = array("f", output)
                     if got[:-64] != ref[:-64] or got[-64:].tobytes() != raw[-256:]:
                         raise ValueError(name + " Vulkan reference or guard mismatch")
@@ -71,7 +71,7 @@ def main():
                         (
                             s
                             for s in log.splitlines()
-                            if s.startswith("Vulkan policy=batch16 ")
+                            if s.startswith("Vulkan policy=host144 ")
                         ),
                         None,
                     )
@@ -79,17 +79,15 @@ def main():
                         raise ValueError("Rebuild Vulkan runner with batch support")
                     fields = dict(x.split("=", 1) for x in line.split()[1:])
                     device, host = log.splitlines()[-1].rsplit("\t", 1)
-                    if fields["gpu_median_us"] == "unavailable":
-                        raise ValueError("Vulkan timestamps unavailable")
-                    gpu = float(fields["gpu_median_us"])
                     row = dict(
                         kernel=name,
                         n=int(params[0]),
                         batch=16,
                         vulkan=dict(
                             device=device,
-                            host_median_us=float(host),
-                            gpu_median_us=gpu,
+                            dispatches=144,
+                            host_mean_us=float(host),
+                            host_total_us=144 * float(host),
                             device_local=fields["device_local"] == "1",
                             staged=fields["staged"] == "1",
                         ),
@@ -103,12 +101,6 @@ def main():
                                 f"Check device selection: Vulkan {device}, CUDA {cu['device']}"
                             )
                         row["cuda"] = cu
-                        if not all(
-                            math.isfinite(t) and t > 0
-                            for t in (gpu, cu["gpu_median_us"])
-                        ):
-                            raise ValueError("invalid timer")
-                        row["throughput_percent"] = 100 * cu["gpu_median_us"] / gpu
                     if args.opencl:
                         result, info = command([cl, source, *params], raw)
                         values = array("f", result)
@@ -133,68 +125,40 @@ def main():
                             host_total_us=total,
                             host_mean_us=total / 144,
                         )
-                    if args.rounds > 1:
-                        row["round"] = iteration
-                        rows.append(row)
-                        continue
-                    rows.append(row)
-                    print(
-                        "PASS",
-                        name,
-                        params[0],
-                        device,
-                        "local",
-                        fields["device_local"],
-                        flush=True,
-                    )
-                    for key in ("vulkan", "cuda"):
+                    row["round"] = iteration
+                    for key in ("vulkan", "cuda", "opencl"):
                         if key in row:
-                            print(
-                                f"  {key}: GPU {row[key]['gpu_median_us']:.4f} us, host {row[key]['host_median_us']:.4f} us per dispatch",
-                                flush=True,
-                            )
-                    if "cuda" in row:
-                        print(
-                            f"  Vulkan / CUDA GPU throughput: {row['throughput_percent']:.1f}%",
-                            flush=True,
-                        )
-                    if "opencl" in row:
-                        print(
-                            f"  OpenCL host {row['opencl']['host_total_us']:.2f} us / 144 dispatches = {row['opencl']['host_mean_us']:.4f} us each"
-                        )
-    if args.rounds > 1:
-        for i in range(4):
-            group = rows[i::4]
-            print(
-                "PASS",
-                group[0]["kernel"],
-                group[0]["n"],
-                args.rounds,
-                "rounds",
-                group[0]["vulkan"]["device"],
-            )
-            for key in ("vulkan", "cuda", "opencl"):
-                if key not in group[0]:
-                    continue
-                data = [r[key] for r in group]
-                if len({d["device"] for d in data}) != 1:
-                    raise ValueError("device changed between rounds")
-                if key == "opencl":
-                    times = [d["host_mean_us"] for d in data]
-                    print(
-                        f"  opencl host {median(times):.4f} [{min(times):.4f}, {max(times):.4f}] us per dispatch (144 per interval)"
-                    )
-                    continue
-                times = [d["gpu_median_us"] for d in data]
-                host = median(d["host_median_us"] for d in data)
-                line = f"  {key} GPU {median(times):.4f} [{min(times):.4f}, {max(times):.4f}] host {host:.4f} us"
-                if key != "cuda" and "cuda" in group[0]:
-                    ratios = [
-                        100 * r["cuda"]["gpu_median_us"] / r[key]["gpu_median_us"]
-                        for r in group
-                    ]
-                    line += f" {median(ratios):.1f}% of CUDA throughput"
-                print(line)
+                            t = row[key]["host_mean_us"]
+                            if not math.isfinite(t) or t <= 0:
+                                raise ValueError("invalid host timer")
+                            if "cuda" in row:
+                                row[key]["host_throughput_percent"] = (
+                                    100 * cu["host_mean_us"] / t
+                                )
+                    rows.append(row)
+    for i in range(4):
+        group = rows[i::4]
+        first = group[0]
+        print(
+            "PASS",
+            first["kernel"],
+            first["n"],
+            args.rounds,
+            "rounds",
+            first["vulkan"]["device"],
+            "144 dispatches per interval",
+        )
+        for key in ("vulkan", "cuda", "opencl"):
+            if key not in first:
+                continue
+            data = [r[key] for r in group]
+            if len({d["device"] for d in data}) != 1:
+                raise ValueError("device changed between rounds")
+            times = [d["host_mean_us"] for d in data]
+            line = f"  {key} host {median(times):.4f} [{min(times):.4f}, {max(times):.4f}] us per dispatch"
+            if key != "cuda" and "cuda" in first:
+                line += f" {median(d['host_throughput_percent'] for d in data):.1f}% of CUDA host throughput"
+            print(line)
     if args.report:
         with args.report.open("x") as f:
             json.dump(rows, f, indent=2, allow_nan=False)
