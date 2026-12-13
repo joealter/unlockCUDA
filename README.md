@@ -14,6 +14,10 @@ Unlock CUDA is an open-source experiment in making that possible. The goal is to
 
 [Download the offline helper](https://github.com/joealter/unlockCUDA/raw/refs/heads/main/help/index.html) or double-click `help/index.html` in the checkout. Ask about Ubuntu setup, WSL, a missing header, or any catalog entry. It uses built-in guidance. **Copy for Codex** prepares a prompt to review and paste yourself. No account or installation is needed to use the guide.
 
+For conversational help with your own project, select **Use local model** and enter your model ID. This requires your own Chat Completions server at `http://127.0.0.1:8000/v1/chat/completions` and browser access from the page. If blocked, use offline help or Copy for Codex. Check the server’s logging and forwarding policies first. Chat sends project guidance, matching public sample names, your question and up to four previous exchanges. The page never runs replies.
+
+Throughput stays in memory. **Show session totals** lets volunteers review and manually share only reply and token counts. Token totals cover replies with both input and output counts. Replies/min divides completed replies by active request time, including server latency. Output tokens/s uses only replies reporting completion tokens and their corresponding request time. **Start over** clears the conversation and rates. No usage reports are uploaded.
+
 [Workgroup experiments](experimental/README.md) include tiled matrix multiplication, transpose and reduction. These are hand-written experiments outside the translator and standard validation suite.
 
 ## 0.2.1 release notes
