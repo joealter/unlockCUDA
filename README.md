@@ -118,6 +118,20 @@ python3 -S validation/check.py vk    # Vulkan only
 
 </details>
 
+## How the build learns from your GPU
+
+The optional PTX build loop asks a practical question. Which correct translation runs fastest on this GPU at this workload size? Because the compiler can generate several versions of the same kernel, it can test that choice locally. No model or API key is needed.
+
+For example, the bundled blocksum kernel exchanges values between 64 lanes. The original translation uses 12 barriers. Another alternates between two shared arrays and needs only six. On compatible Vulkan devices you can also try subgroup shuffles, which let nearby lanes exchange values directly.
+
+The build compiles the candidates, runs the same inputs, checks the outputs and buffer guards, and compares median host time across rounds. It saves the fastest verified artifact for each tested size and backend, along with timings and file hashes in `manifest.json`. This takes longer up front. You can reuse the selected files without repeating the trials.
+
+On our RTX 4080 SUPER, the optimized Vulkan translation of blocksum reached **97.4% of native CUDA host throughput** at 262,144 elements over five rounds. That measurement came from the six-barrier version. It shows why the choice is worth testing on your hardware.
+
+In 0.3.0 the loop covers the two bundled PTX examples. Energy is a control with one translation. Blocksum has competing implementations. [Try the local build and inspect its output](experimental/ptx/README.md#tune-a-local-build).
+
+With your help, we could eventually map which approaches work best across GPU models, drivers and workload sizes. The optional `--community` flag writes a local summary you can review and share. Nothing is uploaded automatically, and community reports do not change compiler defaults.
+
 ## Optional AI tuning on your own machine
 
 **Validation above uses zero model tokens.** For AI-assisted optimization, the batch runner tries improvements to all 14 implemented cases on OpenCL and Vulkan. It starts from the translated kernels. The 200 pending projects have no runnable ports yet.
