@@ -46,7 +46,12 @@ Later runs can retry pending items. Each worker retains at most 50 pending
 reports and tries up to eight. Local state lives in
 `~/.config/unlockCUDA/optimization`. A delay of at least three seconds,
 a retry, deferred delivery or worker launch problem sets one notice for the
-next interactive ucc prompt. Check status for details. No extra network
+next interactive ucc prompt, signed `cu-bot>`. The last 64 attempts retain
+UTC time, attempt number, duration and outcome locally. A later authorized
+report carries a rolling snapshot of success, timeout, HTTP 5xx, network,
+unconfirmed, retry and slow counts plus average milliseconds. Snapshots
+can overlap, so do not sum them as independent events. A slow connection
+alone cannot identify a server issue. Disabling clears this history. Check status for details. No extra network
 messages are sent for these events. The browser guide explains the commands
 but cannot inspect local state.
 

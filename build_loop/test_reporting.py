@@ -58,6 +58,46 @@ class Controls(unittest.TestCase):
             self.assertTrue((self.path / f"event-{kind}.json").exists())
         self.assertFalse(list(self.path.glob("pending*")))
 
+    def test_next_report(self):
+        active = self.accept()
+        r.finish(active, [{}])
+        with patch.object(
+            r,
+            "send",
+            side_effect=[
+                TimeoutError(),
+                r.HTTPError("private", 503, "secret", {}, None),
+                True,
+            ],
+        ) as send, patch.object(r.time, "monotonic", side_effect=[0, 4, 5, 6, 7, 8]):
+            r.drain("")
+        self.assertEqual(send.call_count, 3)
+        self.assertEqual(len({c.args[0] for c in send.call_args_list}), 1)
+        r.finish(active, [{}])
+        data = json.loads(next(self.path.glob("pending*")).read_text())
+        self.assertEqual(
+            data["delivery"],
+            dict(
+                delivered=1,
+                timeout=1,
+                server=1,
+                network=0,
+                unconfirmed=0,
+                retries=2,
+                slow=1,
+                mean_ms=2000,
+            ),
+        )
+        r.clear()
+        self.assertFalse(list(self.path.glob("attempt-*")))
+
+    def test_history_limit(self):
+        active = self.accept()
+        for i in range(70):
+            r.record(active, "network", 1, 0.1)
+        self.assertEqual(len(list(self.path.glob("attempt-*"))), 64)
+        self.assertEqual(r.summary(active)["network"], 64)
+
     def test_stop_during_retry(self):
         r.finish(self.accept(), [{}])
         with patch.object(r, "send", return_value=False) as send, patch.object(
@@ -74,7 +114,7 @@ class Controls(unittest.TestCase):
             r.helper_notice()
             r.helper_notice()
             output.assert_called_once()
-            self.assertIn("helperbotmessage>", output.call_args.args[0])
+            self.assertIn("cu-bot>", output.call_args.args[0])
             r.event(active, "slow", 1, 4)
             r.clear()
             r.helper_notice()

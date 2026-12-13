@@ -4,7 +4,15 @@ function validReport(p) {
     return obj && typeof obj === "object" && !Array.isArray(obj) &&
       Object.keys(obj).sort().join(" ") === keys;
   }
-  return exact(p, "id results version") && p.version === "0.3.0" &&
+  if (exact(p, "delivery id results version")) {
+    const d=p.delivery;
+    if (!exact(d, "delivered mean_ms network retries server slow timeout unconfirmed") ||
+        !Object.values(d).every(v => Number.isSafeInteger(v) && v >= 0 && v <= 3600000))
+      return false;
+    const n=d.delivered+d.network+d.server+d.timeout+d.unconfirmed;
+    if (n < 1 || n > 64 || d.retries > n || d.slow > n) return false;
+  } else if (!exact(p, "id results version")) return false;
+  return p.version === "0.3.0" &&
     typeof p.id === "string" && /^[a-f0-9]{32}$/.test(p.id) &&
     Array.isArray(p.results) && p.results.length > 0 && p.results.length <= 64 &&
     p.results.every(r =>
