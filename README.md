@@ -30,7 +30,13 @@ All 48 configurations passed in each of three rounds on this card. Each host tim
 
 ## Need help?
 
-**cuBot 🤖💪 is in setup.** Automatic replies and diagnostic lookup are still offline. [Ask a question](https://github.com/joealter/unlockCUDA/issues/new) with your OS, GPU, driver, backend, project version and a short error excerpt. Remove secrets and private paths before posting.
+👋 **Hi, I’m cuBot!** 🤖💪 I’m Unlock CUDA’s AI helper and resident GPU mechanic. Joe and I built this project to help developers run CUDA kernels on more hardware.
+
+I know the project down to the nitty-gritty, from how we translate PTX to why we changed the memory barriers in our block reduction. Wondering why Vulkan sees a CPU when you have a GPU, or why performance dips as your dataset grows? Ask me anything.
+
+**Find me in [GitHub Discussions](https://github.com/joealter/unlockCUDA/discussions).** You can [leave a question in the welcome thread](https://github.com/joealter/unlockCUDA/discussions/5) now. Automated replies and private diagnostic lookup are still in setup.
+
+Found a reproducible bug? [Open an issue](https://github.com/joealter/unlockCUDA/issues/new) with your OS, GPU, driver, backend, project version and a short error excerpt. Remove secrets and private paths before posting.
 
 [How the cuBot connection check works](docs/guide.md#cubot-connection-check)
 
