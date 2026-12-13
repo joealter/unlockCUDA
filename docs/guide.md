@@ -2,7 +2,11 @@
 
 Translate small CUDA device kernels to threaded C++17, OpenCL C or Vulkan compute. CUDA Loop tests candidate ports against a serial CPU interpretation of the input. The model adapter is optional. No pip installs, CUDA toolkit, account or network needed for source translation.
 
-**Scope** — one independent 1D kernel per file, one or two const float pointers, one float output pointer and a final int length. Use distinct buffers, direct indexing, simple arithmetic, and x-axis CUDA thread coordinates. See add.cu, smooth.cu and affine.cu. This is a restricted text translator. Unsupported constructs can be rejected or miscompiled. Review and validate every result. Shared memory, barriers, warp operations, arbitrary C++, runtime calls, host applications and CUDA libraries are outside this release. The command accepts -c and -o but cannot replace nvcc for a full application.
+**Scope** — one independent 1D kernel per file, one or two const float pointers, one float output pointer and a final int length. Use distinct buffers, direct indexing, simple arithmetic, and x-axis CUDA thread coordinates. See add.cu, smooth.cu and affine.cu. This is a restricted text translator. Unsupported constructs can be rejected or miscompiled. Review and validate every result. Warp operations, arbitrary C++, runtime calls, host applications and CUDA libraries are outside this release. The command accepts -c and -o but cannot replace nvcc for a full application.
+
+Type `setup` inside `./ucc` for a guided Ubuntu dependency check. Run suggested install commands yourself in a second terminal, then press Enter to recheck. Type `chat` to open the browser guide from a full checkout. Neither action installs software.
+
+Experimental [workgroup translation](../experimental/README.md) supports the included 64-lane CUDA examples with shared memory and barriers via `--workgroup` for OpenCL and Vulkan.
 
 ## Smallest deployment
 
@@ -32,7 +36,7 @@ Call the exported C function void add(const float *a, const float *b, float *out
 | CUDA binary import | Toolkit 12.8 Update 1, nvcc 12.8.93, cuobjdump 12.8.90, PTX 8.7, sm_80 | Experimental single-entry examples only |
 | AI | Local chat completions HTTP interface | Tested with a mock and offline replay. No live model benchmark |
 
-The test host used CPU software drivers. Physical GPUs and CUDA device execution remain unverified. The CUDA fixture build required an unsupported-host-compiler override and a local noexcept patch to four CUDA math declarations for glibc compatibility. No modified NVIDIA headers or tools are distributed. Prefer a toolkit-supported host compiler. The weekly compatibility matrix explores new versions. Passing results require review before expanding this table.
+The original test host used CPU software drivers. A [separate Vulkan hardware run](../validation/RTX4080-SUPER.md) used a Windows executable from WSL on an RTX 4080 SUPER. The default Linux runner did not select that GPU. Native CUDA comparisons remain unverified. The CUDA fixture build required an unsupported-host-compiler override and a local noexcept patch to four CUDA math declarations for glibc compatibility. No modified NVIDIA headers or tools are distributed. Prefer a toolkit-supported host compiler. The weekly compatibility matrix explores new versions. Passing results require review before expanding this table.
 
 ## Verify and optimize
 

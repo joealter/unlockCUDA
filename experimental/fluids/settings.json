@@ -1,0 +1,4 @@
+{
+  "baseline": {"seed": 757, "amplitude": 1, "absolute_tolerance": 0.000002},
+  "stress": {"seed": 4080, "amplitude": 64, "absolute_tolerance": 0.000128}
+}

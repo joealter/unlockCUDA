@@ -8,7 +8,60 @@ What if you could take a CUDA kernel you wrote fifteen years ago, run it on the 
 
 Unlock CUDA is an open-source experiment in making that possible. The goal is to preserve the work people have already put into scientific computing, graphics, simulation and machine learning.
 
-**Version 0.2.1 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, shared memory, warp operations and CUDA libraries are outside this release.
+**Version 0.2.1 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, warp operations and CUDA libraries are outside this release.
+
+Type `setup` inside `./ucc` for a guided Ubuntu dependency check. Run suggested install commands yourself in a second terminal, then press Enter to recheck. Type `chat` to open the browser guide from a full checkout. Neither action installs software.
+
+Experimental [workgroup translation](experimental/README.md) supports the included 64-lane CUDA examples with shared memory and barriers via `--workgroup` for OpenCL and Vulkan.
+
+## Need help?
+
+[Download the offline helper](https://github.com/joealter/unlockCUDA/raw/refs/heads/main/help/index.html) or double-click `help/index.html` in the checkout. Ask about Ubuntu setup, WSL, a missing header, or any catalog entry. It uses built-in guidance. **Ask ChatGPT** prepares an editable question labeled “Source: Unlock CUDA console” with the project link and your latest question. Review it, remove private details and paste it into ChatGPT yourself. Opening the link sends no question. **Copy for Codex** prepares a prompt to review and paste yourself. No account or installation is needed to use the guide.
+
+For conversational help with your own project, select **Use local model** and enter your model ID. This requires your own Chat Completions server at `http://127.0.0.1:8000/v1/chat/completions` and browser access from the page. If blocked, use offline help or Copy for Codex. Check the server’s logging and forwarding policies first. Chat sends project guidance, matching public sample names, your question and up to four previous exchanges. The page never runs replies.
+
+The browser console includes the same public product and version label (`unlockCUDA/0.2.1`) in the optional local model prompt and the ChatGPT and Codex handoffs. It identifies no individual or installation and triggers no separate network request.
+
+Throughput stays in memory. **Show session totals** lets volunteers review and manually share only reply and token counts. Token totals cover replies with both input and output counts. Replies/min divides completed replies by active request time, including server latency. Output tokens/s uses only replies reporting completion tokens and their corresponding request time. **Start over** clears the conversation and rates. No usage reports are uploaded.
+
+The separate workgroup suite passed 70 size/backend checks across tiled matrix multiplication, transpose, reduction, inclusive scan and block bitonic sort on CPU software drivers. A user reported 35/35 Vulkan checks on an RTX 4080 SUPER at c07dad0.
+
+[Fluid kernel validation](experimental/fluids/README.md) compares the shared diffusion and projection stage from NVIDIA’s [fluidsGL](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/5_Domain_Specific/fluidsGL/fluidsGL_kernels.cu#L167-L216) and [fluidsGLES](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/8_Platform_Specific/Tegra/fluidsGLES/fluidsGLES_kernels.cu#L166-L215) against the pinned function running on CPU.
+
+### GeForce RTX 4080 SUPER · fluidsGL projection
+
+**Batched Vulkan reached 95.8% of native CUDA GPU throughput at baseline and 96.7% at 64× input amplitude.** Both profiles passed numerical checks. These user-reported measurements at [621dd32](https://github.com/joealter/unlockCUDA/commit/621dd322d0788ff560a83360e64e9277b95aabe0) cover one specialized projection kernel on one card. They do not measure full simulation performance.
+
+| Profile | Vulkan GPU µs | CUDA GPU µs | Vulkan host µs | CUDA host µs | Max absolute difference |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 5.076 | 4.864 | 7.875 | 7.490 | 2.38e-7 |
+| Stress | 5.094 | 4.928 | 8.063 | 7.315 | 9.54e-6 |
+
+Times are medians per projection across nine warmed batches of 16 independent projections, each covering 131,584 spectral bins. Relative throughput is CUDA GPU time divided by Vulkan GPU time. Stress changes the seed and amplitude while keeping the grid and operation count fixed. Windows Vulkan used device-local memory and a single command buffer. CUDA under WSL used a single-stream graph. [Reproduce the comparison](experimental/fluids/README.md#gpu-timestamps-and-memory-comparison).
+
+#### Earlier single-dispatch results
+
+User-reported at [20c8bff](https://github.com/joealter/unlockCUDA/commit/20c8bffb4d6e94840aa9e9ca614e79578227f406) on Windows Vulkan via a WSL bridge and native CUDA 13.3 under WSL. Both backends agreed within tolerance across 131,584 spectral bins per profile.
+
+| Profile | Vulkan submit + wait, median µs | CUDA launch + sync, median µs | Max absolute Vulkan–CUDA difference | Tolerance |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 1,294 | 35.590 | 2.38e-7 | 2e-6 |
+| Stress | 1,272 | 45.968 | 9.54e-6 | 1.28e-4 |
+
+These original host timings predate the [memory and timestamp experiment](experimental/fluids/README.md#gpu-timestamps-and-memory-comparison), include synchronization and use different memory paths. They cannot isolate GPU execution time. Both rows come from console output. The stress run completed numerical checks before an existing report filename blocked saving.
+
+The [three-step headless solver](experimental/fluids/README.md#headless-solver) also passed on this card using Vulkan against a separate CPU reference, plus software Vulkan and OpenCL. The native CUDA comparison covers projection alone.
+
+#### Memory placement experiment
+
+User-reported single-dispatch medians on the same RTX 4080 SUPER at [f187806](https://github.com/joealter/unlockCUDA/commit/f1878060ce9d93f773a30c4f8f2308d8bb91697e), in microseconds. The original policy selected non-local memory type 2. The preferred policy selected directly mapped device-local type 4. Both passed numerical checks.
+
+| Profile | Vulkan GPU first-fit | Vulkan GPU local | CUDA event interval | Vulkan host local | CUDA host |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 1,235.65 | 6.048 | 40.224 | 50 | 40.032 |
+| Stress | 1,181.73 | 6.400 | 38.464 | 54 | 35.254 |
+
+Device-local memory reduced the Vulkan timestamp interval by about 204× and 185× respectively. CUDA host latency was lower in both runs. The CUDA events bracket Python launch calls and can include submission gaps, so the device columns cannot establish a cross-API speedup. [Automatic batch verification](experimental/fluids/README.md#automatic-batch-verification) reduces submission overhead per projection.
 
 ## 0.2.1 release notes
 
@@ -17,7 +70,7 @@ Unlock CUDA is an open-source experiment in making that possible. The goal is to
 We've expanded our validation library to include **212 of NVIDIA's public CUDA sample projects**. We've translated and optimized selected kernels from **12 projects** for OpenCL and Vulkan. You can find the results, optimization notes and links to the originals in the [validation folder](validation/). The remaining 200 projects are indexed for future work.
 
 - Added `--elementwise` for isolated float32 kernels. The translator checks the actual expression before flattening supported grid-stride loops, so a square stays a square. The output pointer follows all inputs in the generated interface.
-- The suite runs **414 numerical comparisons** across native C++, OpenCL and Vulkan. That includes 378 standard checks and 36 additional checks on four arithmetic operations. Our Linux run used CPU hardware with software OpenCL and Vulkan drivers. Physical GPU validation is still open.
+- The suite runs **414 numerical comparisons** across native C++, OpenCL and Vulkan. That includes 378 standard checks and 36 additional checks on four arithmetic operations. Our Linux run used CPU hardware with software OpenCL and Vulkan drivers. A separate [RTX 4080 SUPER hardware run](validation/RTX4080-SUPER.md) passed all **138 Vulkan comparisons**.
 - Measured [a two-pass versus fused CPU implementation](validation/README.md#optimization-experiment). The fused path took about half the time when only the final result was needed.
 
 ## Re-run validation locally
@@ -98,10 +151,16 @@ You can inspect [a recorded run](reports/cl.json) where the first proposed edit 
 | [Experimental binary import](reports/binary.txt) | Two specific kernel patterns recovered from CUDA 12.8 fatbins and sm_80 cubins |
 | [AI adapter](reports/mock-http.json) | Mock HTTP service returned a broken shader and then a correction |
 
-The reference is a serial CPU interpretation of the source. Physical GPU results, comparisons against NVIDIA execution and live model benchmarks are still needed. Review generated code before use. Run the optional model loop in an isolated environment because it executes generated code.
+The sample suite uses independent Python arithmetic. The original examples use a serial CPU reference. Comparisons with native CUDA execution and live model benchmarks are still needed. Review generated code before use. Run the optional model loop in an isolated environment because it executes generated code.
 
 ## Help unlock the next kernel
 
 The most useful contribution right now is a small kernel you can share, an input and the expected output. A case that fails is especially valuable. If you have physical GPU hardware, we'd also welcome a reproducible test report with your device and driver versions.
 
 [Supported versions and setup](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Report a kernel issue](https://github.com/joealter/unlockCUDA/issues/new?template=kernel.md) · [MIT license](LICENSE)
+
+## Community test preview
+
+Type `validate my gpu` in the console from a full checkout. Select `vk` or `cl`. The local test runs standard kernels, workgroups and two analytic fluid profiles. It writes a JSON report in the current directory. Device labels come from the fluid runs and are not proof of hardware acceleration. Only use UCC_VK_RUNNER with a trusted executable. It also applies to standard Vulkan validation.
+
+**No reporting service is configured.** This preview makes no automatic uploads or public posts. The report includes OS family, backend, external runner flag, recognized device and driver text, outcomes and fluid error metrics. Inspect it before sharing. A future configured community service requires affirmative acceptance before running and automatically sends subsequent community reports, including failures. The console asks again if the terms or destination change. Type `reset consent` to clear stored acceptance. This does not remove previously delivered reports. Separate offline translation and validation commands remain available.

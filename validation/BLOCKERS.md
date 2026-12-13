@@ -14,7 +14,7 @@ These are specific gaps found in the pinned [sample collection](README.md). An u
 | B08 | oceanFFT | cuFFT needs a backend implementation or a substitute with matching layout and scaling. | Compare impulses, sinusoids and round trips with a direct transform. |
 | B09 | deviceQuery | Device properties are API-specific. No arithmetic kernel can replace the host query. | Map comparable capabilities and clearly label unavailable attributes. |
 | B10 | customPyTorchKernel | Raw buffers omit tensor ownership, device and stream management. | Run on framework tensors and verify output, shape and synchronization. |
-| B11 | All projects | No physical GPU, CUDA reference executions or vendor performance comparisons in this run. | Archive identical test inputs, outputs, versions and timings from hardware. |
+| B11 | All projects | [RTX 4080 SUPER Vulkan](RTX4080-SUPER.md) passed. Physical OpenCL, other vendors and native CUDA comparisons remain open. | Archive identical test inputs, outputs, versions and timings from hardware. |
 
 ## Resolved in 0.2.1
 
