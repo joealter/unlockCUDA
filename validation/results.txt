@@ -1,0 +1,53 @@
+Running local tests. No model requests.
+
+Checking CPU...
+cpp/0_Introduction/simpleDrvRuntime/VecAdd_kernel C++ passed
+cpp/0_Introduction/simpleStreams/square_kernel C++ passed
+cpp/0_Introduction/simpleZeroCopy/vectorAddGPU C++ passed
+cpp/0_Introduction/vectorAdd/vecAdd C++ passed
+cpp/0_Introduction/vectorAddDrv/VecAdd_kernel C++ passed
+cpp/0_Introduction/vectorAddMMAP/VecAdd_kernel C++ passed
+cpp/0_Introduction/vectorAdd_nvrtc/vectorAdd C++ passed
+cpp/2_Concepts_and_Techniques/streamOrderedAllocation/vectorAddGPU C++ passed
+cpp/3_CUDA_Features/graphMemoryNodes/squareArray C++ passed
+cpp/3_CUDA_Features/graphMemoryNodes/negateArray C++ passed
+python/1_GettingStarted/vectorAdd/vectorAdd C++ passed
+python/2_CoreConcepts/simpleZeroCopy/vectorAddGPU C++ passed
+python/3_FrameworkInterop/customPyTorchKernel/square_kernel C++ passed
+cpp/3_CUDA_Features/graphMemoryNodes/negativeSquare C++ passed
+PASS — 138 comparisons across 14 kernel cases
+
+Checking OpenCL...
+cpp/0_Introduction/simpleDrvRuntime/VecAdd_kernel cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 260.696
+cpp/0_Introduction/simpleStreams/square_kernel cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 278.51
+cpp/0_Introduction/simpleZeroCopy/vectorAddGPU cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 343.382
+cpp/0_Introduction/vectorAdd/vecAdd cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 246.685
+cpp/0_Introduction/vectorAddDrv/VecAdd_kernel cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 300.76
+cpp/0_Introduction/vectorAddMMAP/VecAdd_kernel cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 579.789
+cpp/0_Introduction/vectorAdd_nvrtc/vectorAdd cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 231.835
+cpp/2_Concepts_and_Techniques/streamOrderedAllocation/vectorAddGPU cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 231.272
+cpp/3_CUDA_Features/graphMemoryNodes/squareArray cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 318.006
+cpp/3_CUDA_Features/graphMemoryNodes/negateArray cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 206.931
+python/1_GettingStarted/vectorAdd/vectorAdd cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 380.754
+python/2_CoreConcepts/simpleZeroCopy/vectorAddGPU cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 298.128
+python/3_FrameworkInterop/customPyTorchKernel/square_kernel cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 231.572
+cpp/3_CUDA_Features/graphMemoryNodes/negativeSquare cl cpu-skylake-avx512-INTEL(R) XEON(R) PLATINUM 8573C 7.2 259.555
+PASS — 138 comparisons across 14 kernel cases
+
+Checking Vulkan...
+cpp/0_Introduction/simpleDrvRuntime/VecAdd_kernel vk llvmpipe (LLVM 19.1.7, 256 bits) 1 660.391
+cpp/0_Introduction/simpleStreams/square_kernel vk llvmpipe (LLVM 19.1.7, 256 bits) 1 391.418
+cpp/0_Introduction/simpleZeroCopy/vectorAddGPU vk llvmpipe (LLVM 19.1.7, 256 bits) 1 448.365
+cpp/0_Introduction/vectorAdd/vecAdd vk llvmpipe (LLVM 19.1.7, 256 bits) 1 681.247
+cpp/0_Introduction/vectorAddDrv/VecAdd_kernel vk llvmpipe (LLVM 19.1.7, 256 bits) 1 395.836
+cpp/0_Introduction/vectorAddMMAP/VecAdd_kernel vk llvmpipe (LLVM 19.1.7, 256 bits) 1 470.515
+cpp/0_Introduction/vectorAdd_nvrtc/vectorAdd vk llvmpipe (LLVM 19.1.7, 256 bits) 1 571.172
+cpp/2_Concepts_and_Techniques/streamOrderedAllocation/vectorAddGPU vk llvmpipe (LLVM 19.1.7, 256 bits) 1 3054.07
+cpp/3_CUDA_Features/graphMemoryNodes/squareArray vk llvmpipe (LLVM 19.1.7, 256 bits) 1 1193.1
+cpp/3_CUDA_Features/graphMemoryNodes/negateArray vk llvmpipe (LLVM 19.1.7, 256 bits) 1 346.093
+python/1_GettingStarted/vectorAdd/vectorAdd vk llvmpipe (LLVM 19.1.7, 256 bits) 1 525.639
+python/2_CoreConcepts/simpleZeroCopy/vectorAddGPU vk llvmpipe (LLVM 19.1.7, 256 bits) 1 772.761
+python/3_FrameworkInterop/customPyTorchKernel/square_kernel vk llvmpipe (LLVM 19.1.7, 256 bits) 1 620.254
+cpp/3_CUDA_Features/graphMemoryNodes/negativeSquare vk llvmpipe (LLVM 19.1.7, 256 bits) 1 409.851
+PASS — 138 comparisons across 14 kernel cases
+Validation passed on CPU, OpenCL, Vulkan

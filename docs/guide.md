@@ -1,4 +1,4 @@
-# Unlock CUDA 0.2.0 — developer preview
+# Unlock CUDA 0.2.1 — developer preview
 
 Translate small CUDA device kernels to threaded C++17, OpenCL C or Vulkan compute. CUDA Loop tests candidate ports against a serial CPU interpretation of the input. The model adapter is optional. No pip installs, CUDA toolkit, account or network needed for source translation.
 
@@ -23,7 +23,7 @@ Call the exported C function void add(const float *a, const float *b, float *out
 
 ## Version support
 
-| Component | Tested for 0.2.0 | Scope |
+| Component | Tested for 0.2.1 | Scope |
 |---|---|---|
 | Host | Debian 13 x86-64, CPython 3.12.16, GCC 14.2.0 | Linux build and execution. Other systems unverified |
 | CUDA source | Three bundled kernels | Syntax subset above. No toolkit needed |
@@ -66,3 +66,11 @@ GPU binding 0 is a contiguous float buffer containing input arrays followed by o
 Each suite compares nine lengths, including boundary and random cases. Acceptance uses math.isclose with 1e-6 absolute and 1e-5 relative tolerances plus input and output padding checks. Potential winners repeat on another seed. Scores are the median of nine synchronized dispatches after warm-up at 131071 elements, including host submission and waiting. They are noisy and exclude compilation. Timings in reports/ came from software drivers and some runs overlapped. Correctness checks use a serial reference, not hardware CUDA. Numerical agreement on sampled inputs cannot prove equivalence.
 
 See reports/ for test logs and tuning histories, registry/ for two revalidated examples, and CONTRIBUTING.md for the upgrade and access model. MIT license.
+
+## Elementwise translation in 0.2.1
+
+```sh
+python3 ucc.pyz --elementwise -c add.cu -o add.cl
+```
+
+This opt-in mode accepts a single extracted kernel, an optional template with typename T specialized to float32, and a restricted family of index guards or grid-stride loops with a single assignment. It infers read-only inputs, places the output pointer last before the length, and requires nonoverlapping buffers. Launch enough invocations to cover every element with zero global offset. Other loops and output-dependent expressions are rejected. The flag belongs to ucc and ucc.pyz. Use the validation runner for these ports. The unchanged CUDA binary tests in this guide were last run at 0.2.0.

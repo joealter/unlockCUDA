@@ -8,7 +8,61 @@ What if you could take a CUDA kernel you wrote fifteen years ago, run it on the 
 
 Unlock CUDA is an open-source experiment in making that possible. The goal is to preserve the work people have already put into scientific computing, graphics, simulation and machine learning.
 
-**Version 0.2.0 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, shared memory, warp operations and CUDA libraries are outside this release.
+**Version 0.2.1 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, shared memory, warp operations and CUDA libraries are outside this release.
+
+## 0.2.1 release notes
+
+[Explore the NVIDIA sample catalog](validation/README.md) · [OpenCL](validation/OpenCL/) · [Vulkan](validation/Vulkan/) · [Known blockers](validation/BLOCKERS.md)
+
+We've expanded our validation library to include **212 of NVIDIA's public CUDA sample projects**. We've translated and optimized selected kernels from **12 projects** for OpenCL and Vulkan. You can find the results, optimization notes and links to the originals in the [validation folder](validation/). The remaining 200 projects are indexed for future work.
+
+- Added `--elementwise` for isolated float32 kernels. The translator checks the actual expression before flattening supported grid-stride loops, so a square stays a square. The output pointer follows all inputs in the generated interface.
+- The suite runs **414 numerical comparisons** across native C++, OpenCL and Vulkan. That includes 378 standard checks and 36 additional checks on four arithmetic operations. Our Linux run used CPU hardware with software OpenCL and Vulkan drivers. Physical GPU validation is still open.
+- Measured [a two-pass versus fused CPU implementation](validation/README.md#optimization-experiment). The fused path took about half the time when only the final result was needed.
+
+## Re-run validation locally
+
+Start the console from a trusted checkout on Linux with `./ucc` or `python3 ucc.pyz`. At the prompt, type
+
+```text
+run whole validation
+```
+
+This runs all implemented cases on CPU, OpenCL and Vulkan. If one backend fails, the others still run. Type `run cpu validation` for a machine without GPU drivers, `help` for all commands, or `exit` to quit. The console accepts these built-in commands without an AI model. The standalone translator needs the full checkout for validation.
+
+For a one-shot terminal command, use `./ucc run whole validation`. No network access or NVIDIA sample checkout is required. See the [prerequisites](docs/guide.md) for compiler and driver packages.
+
+<details>
+<summary>Direct runner commands for scripts</summary>
+
+```sh
+python3 -S validation/check.py       # CPU, OpenCL and Vulkan
+python3 -S validation/check.py cpu   # Python 3 and g++ only
+python3 -S validation/check.py cl    # OpenCL only
+python3 -S validation/check.py vk    # Vulkan only
+```
+
+</details>
+
+## Optional AI tuning on your own machine
+
+**Validation above uses zero model tokens.** For AI-assisted optimization, the batch runner tries improvements to all 14 implemented cases on OpenCL and Vulkan. It starts from the translated kernels. The 200 pending projects have no runnable ports yet.
+
+1. Start a local model server exposing Chat Completions at `http://127.0.0.1:8000/v1/chat/completions`. Set `LOCAL_MODEL` to the model ID shown by your server. A fully local model uses your hardware without a hosted token bill.
+2. Preview the request count. The default preview sends nothing. Try one kernel first, then run the full batch if the results look useful.
+
+```sh
+python3 -S validation/tune.py
+export LOCAL_MODEL='your-loaded-model-id'
+python3 -S validation/tune.py --target cl --limit 1 --run --max-requests 1 --out ai-test/first
+python3 -S validation/tune.py --run --max-requests 28 --out ai-test/all
+```
+
+Each model round costs one request per case per backend. For example, `--rounds 2` on both backends plans 56 requests. Each invocation needs a fresh output directory. Check each report.json for failures and timings. Candidate zero is the original translation. The runner keeps the fastest passing source as best.cl or best.comp and leaves the repository's ports unchanged.
+
+**Hosted inference is optional.** If your local gateway forwards requests to a paid provider, configure credentials and a spending limit at that gateway first. You pay your provider for tokens. The request limit applies per command and cannot cap dollars, token counts or upstream retries. The gateway receives translated source, device information, timings, prior candidates and errors. Keep secrets out of the checkout and reports.
+
+Use an isolated machine. The runner compiles and executes generated kernels automatically. The local adapter was tested with a mock server, and model quality and performance vary.
 
 ## Try it on a CPU
 

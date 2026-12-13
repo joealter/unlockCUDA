@@ -33,6 +33,8 @@ jobs:
           dpkg-query -W pocl-opencl-icd mesa-vulkan-drivers
       - run: python -S test_cpu.py -v
       - run: python -S test.py -v
+      - run: python -S validation/test_maps.py
+      - run: python -S ucc.pyz run whole validation
       - run: |
           for target in cl vk; do
             python -S unlock.py smooth.cu --target "$target" --agent replay.py --out "$target-run"

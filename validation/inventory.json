@@ -1,0 +1,1062 @@
+[
+  {
+    "path": "cpp/0_Introduction/UnifiedMemoryStreams",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/asyncAPI",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/clock",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/cudaOpenMP",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/fp16ScalarProduct",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/matrixMul",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/matrixMulDrv",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/matrixMulDynlinkJIT",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleAWBarrier",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleAssert",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleAtomicIntrinsics",
+    "detected": 12,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleAttributes",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleCUDA2GL",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleCallback",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleCooperativeGroups",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleCubemapTexture",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleDrvRuntime",
+    "detected": 1,
+    "parsed": 1
+  },
+  {
+    "path": "cpp/0_Introduction/simpleIPC",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleLayeredTexture",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleMPI",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleMultiCopy",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleMultiGPU",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleP2P",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simplePitchLinearTexture",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simplePrintf",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleStreams",
+    "detected": 1,
+    "parsed": 1
+  },
+  {
+    "path": "cpp/0_Introduction/simpleSurfaceWrite",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleTexture",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleTexture3D",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleTextureDrv",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleVoteIntrinsics",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/simpleZeroCopy",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/systemWideAtomics",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/vectorAdd",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/0_Introduction/vectorAddDrv",
+    "detected": 1,
+    "parsed": 1
+  },
+  {
+    "path": "cpp/0_Introduction/vectorAddMMAP",
+    "detected": 1,
+    "parsed": 1
+  },
+  {
+    "path": "cpp/0_Introduction/vectorAdd_nvrtc",
+    "detected": 1,
+    "parsed": 1
+  },
+  {
+    "path": "cpp/10_Safety/sharedCtx",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/1_Utilities/deviceQuery",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/1_Utilities/deviceQueryDrv",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/1_Utilities/topologyQuery",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/EGLStream_CUDA_CrossGPU",
+    "detected": 4,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/EGLStream_CUDA_Interop",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/FunctionPointers",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/MC_EstimatePiInlineP",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/MC_EstimatePiInlineQ",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/MC_EstimatePiP",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/MC_EstimatePiQ",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/MC_SingleAsianOptionP",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/boxFilter",
+    "detected": 6,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/convolutionSeparable",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/convolutionTexture",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/dct8x8",
+    "detected": 8,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/eigenvalues",
+    "detected": 4,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/histogram",
+    "detected": 4,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/imageDenoising",
+    "detected": 7,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/inlinePTX",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/interval",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/particles",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/radixSortThrust",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/reduction",
+    "detected": 10,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/reductionMultiBlockCG",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/scalarProd",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/scan",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/segmentationTreeThrust",
+    "detected": 9,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/shfl_scan",
+    "detected": 4,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/sortingNetworks",
+    "detected": 6,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/streamOrderedAllocation",
+    "detected": 1,
+    "parsed": 1
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/streamOrderedAllocationIPC",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/streamOrderedAllocationP2P",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/threadFenceReduction",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/2_Concepts_and_Techniques/threadMigration",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/StreamPriorities",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/bf16TensorCoreGemm",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/binaryPartitionCG",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/bindlessTexture",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/cdpAdvancedQuicksort",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/cdpBezierTessellation",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/cdpQuadtree",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/cdpSimplePrint",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/cdpSimpleQuicksort",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/cftUnicastPut",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/cudaCompressibleMemory",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/cudaTensorCoreGemm",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/dmabufInterop",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/dmmaTensorCoreGemm",
+    "detected": 4,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/globalToShmemAsyncCopy",
+    "detected": 8,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/graphConditionalNodes",
+    "detected": 12,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/graphMemoryFootprint",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/graphMemoryNodes",
+    "detected": 3,
+    "parsed": 2
+  },
+  {
+    "path": "cpp/3_CUDA_Features/immaTensorCoreGemm",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/jacobiCudaGraphs",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/localityDomains",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/localityDomainsDrv",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/memMapIPCDrv",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/newdelete",
+    "detected": 6,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/ptxjit",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/simpleCudaGraphs",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/tf32TensorCoreGemm",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/3_CUDA_Features/warpAggregatedAtomicsCG",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/conjugateGradientCudaGraphs",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/conjugateGradientMultiBlockCG",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/conjugateGradientMultiDeviceCG",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/cubDeviceFind",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/cubDeviceSegmentedScan",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/cubDeviceTransform",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/cudaNvSci",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/jitLto",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/libcuxxMdspan",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/libcuxxRandom",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/lineOfSight",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/oceanFFT",
+    "detected": 4,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/4_CUDA_Libraries/randomFog",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/BlackScholes",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/FDTD3d",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/HSOpticalFlow",
+    "detected": 6,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/Mandelbrot",
+    "detected": 4,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/MonteCarloMultiGPU",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/NV12toBGRandResize",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/SobelFilter",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/SobolQRNG",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/bicubicTexture",
+    "detected": 4,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/bilateralFilter",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/binomialOptions",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/convolutionFFT2D",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/dwtHaar1D",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/dxtc",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/fastWalshTransform",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/fluidsGL",
+    "detected": 5,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/marchingCubes",
+    "detected": 4,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/nbody",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/postProcessGL",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/quasirandomGenerator",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/recursiveGaussian",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/simpleD3D11",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/simpleD3D11Texture",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/simpleD3D12",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/simpleGL",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/simpleVulkan",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/simpleVulkanMMAP",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/smokeParticles",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/stereoDisparity",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/volumeFiltering",
+    "detected": 6,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/volumeRender",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/5_Domain_Specific/vulkanImageCUDA",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/6_Performance/LargeKernelParameter",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/6_Performance/UnifiedMemoryPerf",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/6_Performance/alignedTypes",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/6_Performance/cudaGraphsPerfScaling",
+    "detected": 5,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/6_Performance/transpose",
+    "detected": 8,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/7_libNVVM/cuda-c-linking",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/7_libNVVM/cuda-shared-memory",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/7_libNVVM/device-side-launch",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/7_libNVVM/ptxgen",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/7_libNVVM/simple",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/7_libNVVM/syscalls",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/7_libNVVM/uvmlite",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/EGLSync_CUDAEvent_Interop",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/cuDLAErrorReporting",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/cuDLAHybridMode",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/cuDLALayerwiseStatsHybrid",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/cuDLALayerwiseStatsStandalone",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/cuDLAStandaloneMode",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/cudaNvSciBufMultiplanar",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/cudaNvSciNvMedia",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/fluidsGLES",
+    "detected": 5,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/nbody_opengles",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/simpleGLES",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/8_Platform_Specific/Tegra/simpleGLES_EGLOutput",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/9_CUDA_Tile/helloTile",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/9_CUDA_Tile/tileBmm",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/9_CUDA_Tile/tileLayerNorm",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/9_CUDA_Tile/tileMatmul",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/9_CUDA_Tile/tileMatmulAutotuner",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/9_CUDA_Tile/tileRope",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/9_CUDA_Tile/tileSpMV",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/9_CUDA_Tile/tileTranspose",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "cpp/9_CUDA_Tile/tileVectorAdd",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/1_GettingStarted/blurImageUnifiedMemory",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/1_GettingStarted/copyImageArraytoGPU",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/1_GettingStarted/deviceQuery",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/1_GettingStarted/kernelNsysProfile",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "python/1_GettingStarted/numpyVsCupy",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/1_GettingStarted/simplePrint",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/1_GettingStarted/systemInfo",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/1_GettingStarted/vectorAdd",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/binarySearch",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/blockwiseSum",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/cudaComputeLambdas",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/cudaGraphs",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/fftSignalAnalysis",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/greenContext",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/jitLtoLinking",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/launchConfigTuning",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/matrixMulSharedMem",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/memoryResources",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/pageRank",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/parallelHistogram",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/parallelReduction",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/persistentProgramCache",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/prefixSum",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/processCheckpoint",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/reduction",
+    "detected": 3,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/reductionMultiBlockCG",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/simpleZeroCopy",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/streamingCopyComputeOverlap",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/2_CoreConcepts/tmaTensorMap",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/3_FrameworkInterop/customPyTorchKernel",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/3_FrameworkInterop/customTensorFlowKernel",
+    "detected": 2,
+    "parsed": 0
+  },
+  {
+    "path": "python/4_DistributedComputing/ipcMemoryPool",
+    "detected": 0,
+    "parsed": 0
+  },
+  {
+    "path": "python/4_DistributedComputing/multiGPUGradientAverage",
+    "detected": 1,
+    "parsed": 0
+  },
+  {
+    "path": "python/4_DistributedComputing/simpleP2P",
+    "detected": 1,
+    "parsed": 0
+  }
+]

@@ -2,20 +2,91 @@
 """Compiler-style entry point for portable kernel artifacts."""
 
 from unlock import *
-from translate import parallel
+from translate import parallel, elementwise
 import tempfile
+import subprocess, sys
+
+COMMANDS = {
+    "run whole validation": ("cpu", "cl", "vk"),
+    "run cpu validation": ("cpu",),
+    "run opencl validation": ("cl",),
+    "run vulkan validation": ("vk",),
+}
+LABELS = {"cpu": "CPU", "cl": "OpenCL", "vk": "Vulkan"}
+
+
+def validate(backends):
+    root = Path(sys.argv[0]).resolve().parent
+    runner = root / "validation" / "check.py"
+    if not runner.is_file():
+        print("Validation requires the full Unlock CUDA checkout. Start ucc there.")
+        return 1
+    failures = []
+    print("Running local tests. No model requests.", flush=True)
+    for backend in backends:
+        label = LABELS[backend]
+        print(f"\nChecking {label}...", flush=True)
+        result = subprocess.run(
+            [sys.executable, "-S", str(runner), backend], cwd=root
+        )
+        if result.returncode:
+            failures.append(label)
+    if failures:
+        print("Validation incomplete or failed on " + ", ".join(failures))
+        print("Check the errors above and the prerequisites in docs/guide.md.")
+        return 1
+    print("Validation passed on " + ", ".join(LABELS[b] for b in backends))
+    return 0
+
+
+def console():
+    print("Unlock CUDA | Type run whole validation, help or exit.")
+    status = 0
+    while True:
+        try:
+            phrase = " ".join(input("ucc> ").lower().split())
+            if phrase in ("exit", "quit"):
+                return status
+            if phrase in COMMANDS:
+                status = validate(COMMANDS[phrase])
+            elif phrase:
+                if phrase != "help":
+                    print("Unknown command. Try one of these.")
+                    status = 2
+                print(*COMMANDS, "exit", sep="\n")
+        except EOFError:
+            return status
+        except KeyboardInterrupt:
+            print("\nStopped.")
+            return 130
+
+
+if len(sys.argv) == 1 or sys.argv[1:] == ["console"]:
+    sys.exit(console())
+phrase = " ".join(" ".join(sys.argv[1:]).lower().split())
+if phrase in COMMANDS:
+    sys.exit(validate(COMMANDS[phrase]))
+
+
 
 p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
 p.add_argument("source", type=Path)
 p.add_argument("-o", required=True, type=Path)
 p.add_argument("-c", action="store_true", help="emit one kernel artifact")
 p.add_argument("--width", choices=[32, 64, 128], type=int, default=64)
-p.add_argument("--version", action="version", version="Unlock CUDA 0.2.0")
+p.add_argument("--version", action="version", version="Unlock CUDA 0.2.1")
+p.add_argument(
+    "--elementwise",
+    action="store_true",
+    help="specialize a single guarded float map, output buffer moves after inputs",
+)
 a = p.parse_args()
 ext = a.o.suffix
 if ext not in (".comp", ".spv", ".cl", ".cpp"):
     p.error("choose .cpp, .cl, .comp or .spv")
 src = a.source.read_text()
+if a.elementwise:
+    src = elementwise(src)
 code = (
     parallel(src, a.width)
     if ext == ".cpp"
