@@ -1,0 +1,16 @@
+{
+  "cpp/0_Introduction/simpleDrvRuntime/VecAdd_kernel": "add",
+  "cpp/0_Introduction/simpleStreams/square_kernel": "square",
+  "cpp/0_Introduction/simpleZeroCopy/vectorAddGPU": "add",
+  "cpp/0_Introduction/vectorAdd/vecAdd": "add",
+  "cpp/0_Introduction/vectorAddDrv/VecAdd_kernel": "add",
+  "cpp/0_Introduction/vectorAddMMAP/VecAdd_kernel": "add",
+  "cpp/0_Introduction/vectorAdd_nvrtc/vectorAdd": "add",
+  "cpp/2_Concepts_and_Techniques/streamOrderedAllocation/vectorAddGPU": "add",
+  "cpp/3_CUDA_Features/graphMemoryNodes/squareArray": "square",
+  "cpp/3_CUDA_Features/graphMemoryNodes/negateArray": "negative",
+  "python/1_GettingStarted/vectorAdd/vectorAdd": "add",
+  "python/2_CoreConcepts/simpleZeroCopy/vectorAddGPU": "add",
+  "python/3_FrameworkInterop/customPyTorchKernel/square_kernel": "square",
+  "cpp/3_CUDA_Features/graphMemoryNodes/negativeSquare": "fused"
+}

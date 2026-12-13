@@ -51,6 +51,14 @@ void run(float *d,int n){{
 }}
 """
         )
+    body = body.replace(
+        " = blockIdx.x * blockDim.x + threadIdx.x;",
+        (
+            " = (int)get_global_id(0);"
+            if target == "cl"
+            else " = int(gl_GlobalInvocationID.x);"
+        ),
+    )
     ids = (
         ("get_local_id(0)", "get_group_id(0)", "get_local_size(0)")
         if target == "cl"
@@ -87,6 +95,7 @@ def parallel(src, w):
         for i, arg in enumerate(args[:-1])
     )
     n = args[-1]
+    body = body.replace(" = blockIdx.x * blockDim.x + threadIdx.x;", " = uc_i;")
     for k, v in [
         ("blockIdx.x", f"(uc_i/{w})"),
         ("threadIdx.x", f"(uc_i%{w})"),
@@ -110,5 +119,68 @@ extern "C" void {name}({params}, int {n}) {{
     for(int j=1;j<workers;++j) pool.emplace_back(chunk,j);
     chunk(0);
     for(auto &worker:pool) worker.join();
+}}
+"""
+
+
+def elementwise(src):
+    """Opt-in float32 specialization for guarded, independent maps only."""
+    clean = re.sub(r"//[^\n]*|/\*.*?\*/", "", src, flags=re.S).strip()
+    if clean.startswith("template<typename T>"):
+        clean = re.sub(r"\bT\b", "float", clean[len("template<typename T>") :]).strip()
+    m = re.fullmatch(
+        r'(?:extern\s+"C"\s+)?__global__\s+void\s+(\w+)\s*\(([^()]*)\)\s*\{(.*)\}',
+        clean,
+        re.S,
+    )
+    if not m:
+        raise ValueError("expected one isolated elementwise kernel")
+    name, params, body = m.groups()
+    args = params.split(",")
+    length = re.fullmatch(r"\s*int\s+(\w+)\s*", args.pop())
+    pointers = [re.fullmatch(r"\s*(const\s+)?float\s*\*\s*(\w+)\s*", a) for a in args]
+    if not length or len(args) not in (2, 3) or not all(pointers):
+        raise ValueError("expected float pointers followed by int length")
+    n = length[1]
+    names = [p[2] for p in pointers]
+    compact = re.sub(r"\s+", "", body)
+    index = r"(?:blockIdx\.x\*blockDim\.x\+threadIdx\.x|blockDim\.x\*blockIdx\.x\+threadIdx\.x|threadIdx\.x\+blockIdx\.x\*blockDim\.x)"
+    direct = re.fullmatch(
+        r"int(\w+)=" + index + r";if\(\1<" + n + r"\)(\{?)([^{};]+);(\}?)", compact
+    )
+    grid = re.fullmatch(
+        r"(?:constunsignedint|size_t)tid="
+        + index
+        + r";(size_tstride=gridDim\.x\*blockDim\.x;)?for\((?:size_t|int)i=tid;i<"
+        + n
+        + r";i\+=(stride|gridDim\.x\*blockDim\.x)\)\{([^{};]+);\}",
+        compact,
+    )
+    if direct and bool(direct[2]) == bool(direct[4]):
+        idx, store = direct[1], direct[3]
+    elif grid and bool(grid[1]) == (grid[2] == "stride"):
+        idx, store = "i", grid[3]
+    else:
+        raise ValueError("unrecognized index or loop bounds")
+    if len(set([*names, n, idx])) != len(names) + 2:
+        raise ValueError("ambiguous names")
+    parts = store.split("=")
+    if len(parts) != 2:
+        raise ValueError("expected one assignment")
+    lhs, rhs = parts
+    outputs = [p[2] for p in pointers if not p[1] and lhs == p[2] + "[" + idx + "]"]
+    if len(outputs) != 1:
+        raise ValueError("expected one writable output")
+    out = outputs[0]
+    inputs = [v for v in names if v != out]
+    reads = [v + "[" + idx + "]" for v in inputs]
+    allowed = {a + op + b for a in reads for b in reads for op in ("+", "-", "*")}
+    allowed.update(a + "*-1" for a in reads)
+    if rhs not in allowed:
+        raise ValueError("unsupported expression or alias")
+    params = ", ".join("const float *" + v for v in inputs)
+    return f"""__global__ void {name}({params}, float *{out}, int {n}) {{
+    int {idx} = blockIdx.x * blockDim.x + threadIdx.x;
+    if ({idx} < {n}) {lhs} = {rhs};
 }}
 """

@@ -8,7 +8,28 @@ What if you could take a CUDA kernel you wrote fifteen years ago, run it on the 
 
 Unlock CUDA is an open-source experiment in making that possible. The goal is to preserve the work people have already put into scientific computing, graphics, simulation and machine learning.
 
-**Version 0.2.0 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, shared memory, warp operations and CUDA libraries are outside this release.
+**Version 0.2.1 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, shared memory, warp operations and CUDA libraries are outside this release.
+
+## 0.2.1 release notes
+
+[Explore the NVIDIA sample catalog](validation/README.md) · [OpenCL](validation/OpenCL/) · [Vulkan](validation/Vulkan/) · [Known blockers](validation/BLOCKERS.md)
+
+We've expanded our validation library to include **212 of NVIDIA's public CUDA sample projects**. We've translated and optimized selected kernels from **12 projects** for OpenCL and Vulkan. You can find the results, optimization notes and links to the originals in the [validation folder](validation/). The remaining 200 projects are indexed for future work.
+
+- Added `--elementwise` for isolated float32 kernels. The translator checks the actual expression before flattening supported grid-stride loops, so a square stays a square. The output pointer follows all inputs in the generated interface.
+- Verified 13 extracted kernels and one fused variant across three backends and nine input lengths each. All 378 comparisons passed against independent arithmetic on CPU hardware, including software OpenCL and Vulkan drivers.
+- Measured [a two-pass versus fused CPU implementation](validation/README.md#optimization-experiment). The fused path took about half the time when only the final result was needed.
+
+## Re-run validation locally
+
+From the repository root on Linux, run the full suite or select one backend. No network access or NVIDIA sample checkout is required. See the [prerequisites](docs/guide.md) for compiler and driver packages.
+
+```sh
+python3 -S validation/check.py       # CPU, OpenCL and Vulkan
+python3 -S validation/check.py cpu   # Python 3 and g++ only
+python3 -S validation/check.py cl    # OpenCL only
+python3 -S validation/check.py vk    # Vulkan only
+```
 
 ## Try it on a CPU
 

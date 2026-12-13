@@ -1,0 +1,80 @@
+{
+  "cpp/0_Introduction/simpleDrvRuntime/VecAdd_kernel": {
+    "file": "cpp/0_Introduction/simpleDrvRuntime/vectorAdd_kernel.cu",
+    "sha256": "f66bf57d61e7443e308560f6f63211b1c58027b9064667aee2433376a2e8444c",
+    "start": 37,
+    "end": 43
+  },
+  "cpp/0_Introduction/simpleStreams/square_kernel": {
+    "file": "cpp/0_Introduction/simpleStreams/simpleStreams.cu",
+    "sha256": "045d508c66eda4e1a77da5a4517e0ede72a5e3737885d16cf043d3f138063d74",
+    "start": 57,
+    "end": 62
+  },
+  "cpp/0_Introduction/simpleZeroCopy/vectorAddGPU": {
+    "file": "cpp/0_Introduction/simpleZeroCopy/simpleZeroCopy.cu",
+    "sha256": "ae8fbbadf88c44f6761cd23753579aec79b2b2df7ead3dde009af04211bc8018",
+    "start": 44,
+    "end": 51
+  },
+  "cpp/0_Introduction/vectorAdd/vecAdd": {
+    "file": "cpp/0_Introduction/vectorAdd/vectorAdd.cu",
+    "sha256": "e02d4a73913aff50976cd9ed5e54d57349b0361d01f80446ecebcd9c71cfc9ae",
+    "start": 50,
+    "end": 57
+  },
+  "cpp/0_Introduction/vectorAddDrv/VecAdd_kernel": {
+    "file": "cpp/0_Introduction/vectorAddDrv/vectorAdd_kernel.cu",
+    "sha256": "10e76f6f5291eb0909936dff7d7f5029714dfa01ee3676b4ecba8f982f4774b7",
+    "start": 36,
+    "end": 42
+  },
+  "cpp/0_Introduction/vectorAddMMAP/VecAdd_kernel": {
+    "file": "cpp/0_Introduction/vectorAddMMAP/vectorAdd_kernel.cu",
+    "sha256": "f66bf57d61e7443e308560f6f63211b1c58027b9064667aee2433376a2e8444c",
+    "start": 37,
+    "end": 43
+  },
+  "cpp/0_Introduction/vectorAdd_nvrtc/vectorAdd": {
+    "file": "cpp/0_Introduction/vectorAdd_nvrtc/vectorAdd_kernel.cu",
+    "sha256": "fe190d34eb7f7675d64c3a8589af4a44bc4398aa5a7d616b8d01370f28f8a745",
+    "start": 35,
+    "end": 42
+  },
+  "cpp/2_Concepts_and_Techniques/streamOrderedAllocation/vectorAddGPU": {
+    "file": "cpp/2_Concepts_and_Techniques/streamOrderedAllocation/streamOrderedAllocation.cu",
+    "sha256": "f74d5871ad16b54e60c88ab6cff818759849950128ec5630da726a6f2c7e2fe7",
+    "start": 55,
+    "end": 62
+  },
+  "cpp/3_CUDA_Features/graphMemoryNodes/squareArray": {
+    "file": "cpp/3_CUDA_Features/graphMemoryNodes/graphMemoryNodes.cu",
+    "sha256": "9382875a4a36016b3586af08375961daff8e05925fe836e9bd5fe0854a3caf42",
+    "start": 46,
+    "end": 53
+  },
+  "cpp/3_CUDA_Features/graphMemoryNodes/negateArray": {
+    "file": "cpp/3_CUDA_Features/graphMemoryNodes/graphMemoryNodes.cu",
+    "sha256": "9382875a4a36016b3586af08375961daff8e05925fe836e9bd5fe0854a3caf42",
+    "start": 56,
+    "end": 63
+  },
+  "python/1_GettingStarted/vectorAdd/vectorAdd": {
+    "file": "python/1_GettingStarted/vectorAdd/vectorAdd.py",
+    "sha256": "2f792438a5fd9d2c4d950ec4d062a7abeae5be8228ee6c607bfbc0988234c21a",
+    "start": 57,
+    "end": 66
+  },
+  "python/2_CoreConcepts/simpleZeroCopy/vectorAddGPU": {
+    "file": "python/2_CoreConcepts/simpleZeroCopy/simpleZeroCopy.py",
+    "sha256": "4e45a6cde64942e955a49792e327f2016d9fcbfe0003b0c6125b791c98e63a68",
+    "start": 85,
+    "end": 93
+  },
+  "python/3_FrameworkInterop/customPyTorchKernel/square_kernel": {
+    "file": "python/3_FrameworkInterop/customPyTorchKernel/customPyTorchKernel.py",
+    "sha256": "96425c788b9b1c080de88428439fe8c7fba679153fe9b894cb7cfd2a0a59c093",
+    "start": 58,
+    "end": 65
+  }
+}
