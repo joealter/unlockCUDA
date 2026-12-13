@@ -17,11 +17,18 @@ def dispatch(runner, shader, values, weights):
     n = len(values)
     if not 0 < n <= WIDTH*2048 or n % WIDTH or len(weights) != WIDTH:
         raise ValueError('expected complete 2048-wide rows and one weight vector')
-    inputs = array('f', values) + array('f', weights)*(n//WIDTH)
+    return execute(runner,shader,values,array('f',weights)*(n//WIDTH),256)
+
+
+def execute(runner,shader,values,second,width):
+    n = len(values)
+    if n!=len(second) or not n or n%width or (width==64 and (n%2048 or n>32*2048)):
+        raise ValueError('invalid dispatch geometry')
+    inputs = array('f',values) + array('f',second)
     prefix = inputs.tobytes()
-    guard = b'\xa5'*1024
+    guard = b'\xa5'*(4*width)
     payload = prefix + array('f',[math.nan]).tobytes()*n + guard
-    result = subprocess.run([runner, shader, str(n), '256', '2'], input=payload,
+    result = subprocess.run([runner, shader, str(n), str(width), '2'], input=payload,
                             stdout=subprocess.PIPE, check=True, timeout=90).stdout
     if len(result)!=len(payload) or not result.startswith(prefix) or not result.endswith(guard):
         raise ValueError('runner changed input, guard or output length')
@@ -111,6 +118,15 @@ def main():
         def run(x,w):
             return dispatch(runner,shader,x,w)
         fixtures(run)
+        import ops
+        shaders = {}
+        def operation(name,a,b,width):
+            if name not in shaders:
+                shaders[name] = tmp/(name+'.spv')
+                subprocess.run(['glslangValidator','-V',HERE/(name+'.comp'),
+                                '-o',shaders[name]],check=True)
+            return execute(runner,shaders[name],a,b,width)
+        ops.test(operation)
         if args.model:
             hybrid(run,args.model,args.prompt)
 

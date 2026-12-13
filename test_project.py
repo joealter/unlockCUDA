@@ -12,6 +12,19 @@ HERE = Path(__file__).resolve().parent
 
 
 class Project(unittest.TestCase):
+    def test_architecture(self):
+        (self.root/'net.py').write_text(
+            'from layer import Attention\n@register_auto_model("LlamaForCausalLM")\n'
+            'class Demo:\n    def init(self): return Attention()\n')
+        (self.root/'layer.py').write_text('class Attention: pass\ntorch.ops.demo.forward()')
+        g = json.loads(self.run_cli('--architecture','LlamaForCausalLM',file='ucc.pyz'))
+        self.assertEqual(g['registration']['symbol'],'Demo')
+        self.assertEqual(g['nodes']['net.py']['model_components']['Demo'],['Attention'])
+        self.assertEqual(g['nodes']['layer.py']['native_ops'],['torch.ops.demo.forward'])
+        self.run_cli('--architecture','Missing',status=2)
+        shutil.copy(self.root/'net.py',self.root/'copy.py')
+        self.run_cli('--architecture','LlamaForCausalLM',status=2)
+
     def test_trace(self):
         (self.root/'Main.py').write_text('from pkg import Model\nimport missing\nraise RuntimeError()')
         pkg = self.root/'pkg'

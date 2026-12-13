@@ -45,6 +45,16 @@ def trace(root, data, entry):
                 if package[:1]==['src']:
                     package = package[1:]
                 tree = ast.parse(text)
+                node['native_ops'] = sorted(set(re.findall(
+                    r'\btorch\.ops\.\w+\.\w+',text)))
+                node['model_components'] = {}
+                for cls in tree.body:
+                    if isinstance(cls,ast.ClassDef):
+                        calls = {call.func.id for call in ast.walk(cls)
+                                 if isinstance(call,ast.Call) and isinstance(call.func,ast.Name)
+                                 and call.func.id[:1].isupper()}
+                        if calls:
+                            node['model_components'][cls.name] = sorted(calls)
                 node['definitions'] = [n.name for n in tree.body if isinstance(n,
                     (ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef))]
                 for n in ast.walk(tree):
@@ -95,3 +105,32 @@ def trace(root, data, entry):
             node['blockers'].append(str(e))
     return dict(entry=entry, nodes=nodes, scan_errors=data['errors'],
                 unresolved_count=sum(len(n['unresolved']) for n in nodes.values()))
+
+
+def architecture_trace(root, data, arch):
+    """Find literal TensorRT model registrations, independent of lazy imports."""
+    matches = []
+    skipped = []
+    for row in data['files']:
+        path = row['path']
+        if not path.endswith('.py') or row['blockers']:
+            continue
+        try:
+            source = (root/path).read_text(encoding='utf-8')
+            if 'register_auto_model' not in source or arch not in source:
+                continue
+            for cls in ast.walk(ast.parse(source)):
+                if not isinstance(cls,ast.ClassDef):
+                    continue
+                for dec in cls.decorator_list:
+                    if (isinstance(dec,ast.Call) and dec.args and
+                        getattr(dec.func,'id',getattr(dec.func,'attr',None))=='register_auto_model'
+                        and isinstance(dec.args[0],ast.Constant) and dec.args[0].value==arch):
+                        matches.append(dict(path=path,line=dec.lineno,symbol=cls.name))
+        except (OSError,ValueError,SyntaxError,RecursionError) as exc:
+            skipped.append([path,str(exc)])
+    if len(matches)!=1:
+        raise ValueError(f'{arch}: expected one registration, found {matches}, scan errors {skipped}')
+    graph = trace(root,data,matches[0]['path'])
+    graph.update(architecture=arch,registration=matches[0],registration_errors=skipped)
+    return graph

@@ -142,9 +142,9 @@ def console():
                 root = candidate
                 project_mode.summary(root)
                 continue
-            if phrase.startswith("trace "):
+            if phrase.startswith(("trace ", "architecture ")):
                 try:
-                    status = project_mode.main([str(root),"--trace",raw.split(None,1)[1]])
+                    status = project_mode.main([str(root),"--"+phrase.split()[0],raw.split(None,1)[1]])
                 except SystemExit as exc:
                     status = exc.code
                 continue
@@ -188,7 +188,7 @@ def console():
 if len(sys.argv) == 1 or sys.argv[1:] == ["console"]:
     sys.exit(console())
 if (sys.argv[1] in ("port", "project-crawler") or Path(sys.argv[1]).is_dir()
-        or sys.argv[1] in ("--scan", "--target", "--build", "--all", "--trace")):
+        or sys.argv[1] in ("--scan", "--target", "--build", "--all", "--trace", "--architecture")):
     import project_mode
     sys.exit(project_mode.main(sys.argv[2:] if sys.argv[1] in ("port", "project-crawler") else sys.argv[1:]))
 phrase = " ".join(" ".join(sys.argv[1:]).lower().split())

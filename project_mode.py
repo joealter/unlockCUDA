@@ -209,6 +209,7 @@ def main(argv):
     targets.add_argument('--target', choices=('cpu','opencl','vulkan'), default='vulkan')
     targets.add_argument('--all', action='store_const', dest='target', const='all')
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--architecture',help='trace a registered TensorRT model class')
     modes.add_argument('--trace', metavar='ENTRY', help='trace local dependencies without running code')
     modes.add_argument('--scan', action='store_true', help='print inventory JSON without writing files')
     modes.add_argument('--build', action='store_true', help='compile generated files from trusted sources')
@@ -216,7 +217,7 @@ def main(argv):
     root = args.root.resolve()
     if not root.is_dir():
         parser.error('expected a project directory')
-    scan = args.scan or args.trace is not None
+    scan = args.scan or args.trace is not None or args.architecture is not None
     if root == root.parent and not scan and not args.output:
         parser.error("choose a project directory")
     if scan and args.output:
@@ -225,10 +226,11 @@ def main(argv):
     if not scan and (out == root or root in out.parents or out.exists()):
         parser.error('choose a new output directory outside the source tree')
     data = inventory(root)
-    if args.trace is not None:
+    if args.trace is not None or args.architecture is not None:
         import crawl
         try:
-            graph = crawl.trace(root,data,args.trace)
+            graph = (crawl.architecture_trace(root,data,args.architecture) if args.architecture is not None
+                     else crawl.trace(root,data,args.trace))
         except ValueError as exc:
             parser.error(str(exc))
         print(json.dumps(graph,indent=2))
