@@ -22,7 +22,18 @@ We've expanded our validation library to include **212 of NVIDIA's public CUDA s
 
 ## Re-run validation locally
 
-From the repository root on Linux, run the full suite or select one backend. No network access or NVIDIA sample checkout is required. See the [prerequisites](docs/guide.md) for compiler and driver packages.
+Start the console from a trusted checkout on Linux with `./ucc` or `python3 ucc.pyz`. At the prompt, type
+
+```text
+run whole validation
+```
+
+This runs all implemented cases on CPU, OpenCL and Vulkan. If one backend fails, the others still run. Type `run cpu validation` for a machine without GPU drivers, `help` for all commands, or `exit` to quit. The console accepts these built-in commands without an AI model. The standalone translator needs the full checkout for validation.
+
+For a one-shot terminal command, use `./ucc run whole validation`. No network access or NVIDIA sample checkout is required. See the [prerequisites](docs/guide.md) for compiler and driver packages.
+
+<details>
+<summary>Direct runner commands for scripts</summary>
 
 ```sh
 python3 -S validation/check.py       # CPU, OpenCL and Vulkan
@@ -30,6 +41,8 @@ python3 -S validation/check.py cpu   # Python 3 and g++ only
 python3 -S validation/check.py cl    # OpenCL only
 python3 -S validation/check.py vk    # Vulkan only
 ```
+
+</details>
 
 ## Optional AI tuning on your own machine
 
