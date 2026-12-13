@@ -1,0 +1,27 @@
+#version 450
+layout(local_size_x=256) in;
+layout(set=0,binding=0,std430) buffer Data { float x[]; };
+layout(push_constant) uniform Params { uint count; };
+shared float partial[256];
+void main() {
+    // Runner dispatches eight groups per row. Only one owns the row.
+    uint base = gl_WorkGroupID.x * 2048u;
+    if (base >= count) return;
+    uint lane = gl_LocalInvocationID.x;
+    float sum = 0.0;
+    for (uint j=lane; j<2048u; j+=256u) {
+        float v = x[base+j];
+        sum += v*v;
+    }
+    partial[lane] = sum;
+    barrier();
+    for (uint stepSize=128u; stepSize>0u; stepSize>>=1u) {
+        if (lane<stepSize) partial[lane] += partial[lane+stepSize];
+        barrier();
+    }
+    float scale = inversesqrt(partial[0]/2048.0 + 0.00001);
+    for (uint j=lane; j<2048u; j+=256u) {
+        uint i=base+j;
+        x[2u*count+i] = x[i]*scale*x[count+i];
+    }
+}

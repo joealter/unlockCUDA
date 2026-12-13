@@ -4,6 +4,20 @@
 
 ## project-crawler · experimental branch
 
+### Follow a project from its entry point
+
+In cuBot, open the project folder and type `trace examples/llm-api/quickstart_example.py` for an existing [TensorRT-LLM source checkout](https://github.com/NVIDIA/TensorRT-LLM). Or use the CLI.
+
+```sh
+./ucc ./TensorRT-LLM --trace examples/llm-api/quickstart_example.py > trace.json
+```
+
+The JSON lists reachable files, the first parent, candidate dependencies with line numbers, Python definitions, CUDA kernels and unresolved references. It follows local imports, literal Python extension source lists, includes and simple build file references without running project code. Only files in the scanned tree are eligible. Standard library and installed modules can appear as unresolved. Conditional imports may add unused paths. Generated sources, dynamic loading and binary bindings can break the chain. Trace is a static map, independent of the project build. It cannot yet replace TensorRT-LLM.
+
+### TinyLlama experiment
+
+`bash tinyllama-wsl.sh` uses the GEMM WSL prerequisites below to check a handwritten Vulkan RMSNorm kernel on five synthetic rows. No model download. For an optional hybrid check supply `--model /path/to/local/TinyLlama-1.1B-Chat-v1.0` with local safetensors, tokenizer, PyTorch and Transformers installed. It compares CPU logits and the greedy next token with a second pass using Vulkan for the first input normalization only. All other inference stays on CPU. This is an isolated experiment, independent of source tracing.
+
 Run `./ucc` or `python3 ucc.pyz` to open cuBot. It inventories the current directory locally. Type `open /path/to/My Project`, then `scan project`, `port this project to Vulkan` or `build this project`. The local prompt understands fixed commands and asks before compiling. No source goes to a model. Type `chat` for the separate browser guide.
 
 ```sh

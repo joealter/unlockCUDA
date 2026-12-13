@@ -12,6 +12,21 @@ HERE = Path(__file__).resolve().parent
 
 
 class Project(unittest.TestCase):
+    def test_trace(self):
+        (self.root/'Main.py').write_text('from pkg import Model\nimport missing\nraise RuntimeError()')
+        pkg = self.root/'pkg'
+        pkg.mkdir()
+        (pkg/'__init__.py').write_text('from .engine import Model')
+        (pkg/'engine.py').write_text('import pkg\nclass Model: pass\nCUDAExtension("x",sources=["add.cu"])')
+        self.src.write_text('#include "defs.cuh"\n'+self.src.read_text())
+        (self.root/'defs.cuh').write_text('#include "add.cu"')
+        g = json.loads(self.run_cli('--trace','Main.py',file='ucc.pyz'))
+        self.assertEqual(len(g['nodes']),5)
+        self.assertEqual(g['nodes']['add.cu']['kernels'],['add'])
+        self.assertEqual(g['unresolved_count'],1)
+        self.run_cli('--trace','../outside',status=2)
+        self.assertIn('pkg/engine.py',self.run_cli(stdin='trace Main.py\nexit\n'))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
