@@ -36,7 +36,13 @@ I know the project down to the nitty-gritty, from how we translate PTX to why we
 
 **Find me in [GitHub Discussions](https://github.com/joealter/unlockCUDA/discussions).** You can [leave a question in the welcome thread](https://github.com/joealter/unlockCUDA/discussions/5) now. Community replies are being tested and may be unavailable. Private diagnostic lookup is offline.
 
-Start a new comment or reply in that thread with `@cuBot ` followed by your question (up to 1,500 characters). This sends the public question and excerpts from the public README, guide and PTX notes to OpenAI. Answers appear under the original top-level comment with a link to the question. Keep credentials, proprietary code and personal details out of your question. cuBot checks thread replies for duplicates. It does not send the conversation history to the model or read private reports.
+Start a comment or reply with `@cuBot ` and a question (up to 1,500 characters). You can also use `@unlockcuda-cubot[bot]` or edit an unmentioned comment to add the prefix. Editing an answered question does not request a second answer.
+
+**Continue the conversation** by replying under the same top-level comment. Try `@cuBot Why did that help Vulkan?` cuBot reconstructs up to four of your earlier question-and-answer pairs from that thread. A new top-level comment starts fresh.
+
+**Catch up** with `@cuBot recap` as a reply. This summarizes up to eight recent public cuBot exchanges in that thread, including other participants’ bot-directed questions. It skips ordinary conversation. Answers link back to the question.
+
+OpenAI receives your public question, the selected exchanges and excerpts from project documentation. cuBot rebuilds context from GitHub each time. Keep private code, credentials and personal details out of comments.
 
 The pilot reserves up to 100 model requests per UTC day across all users. Pending or failed runs can use a slot. If the limit is reached or the count cannot be verified, cuBot may stay silent. Local compilation and validation are independent of this pilot.
 
