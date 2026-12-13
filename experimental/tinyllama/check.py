@@ -1,4 +1,4 @@
-"""TinyLlama first decoder layer Vulkan test. Optional local-only hybrid model check."""
+"""TinyLlama all-layer Vulkan test. Optional local-only hybrid model check."""
 from array import array
 import argparse
 import math
@@ -29,7 +29,13 @@ def execute(runner,shader,values,second,width):
     guard = b'\xa5'*(4*width)
     payload = prefix + array('f',[math.nan]).tobytes()*n + guard
     result = subprocess.run([runner, shader, str(n), str(width), '2'], input=payload,
-                            stdout=subprocess.PIPE, check=True, timeout=90).stdout
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+    if result.returncode:
+        raise RuntimeError(result.stderr.decode(errors='replace') or f'runner failed {result.returncode}')
+    if not getattr(execute,'device_seen',False):
+        print(result.stderr.decode(errors='replace').strip(),flush=True)
+        execute.device_seen = True
+    result = result.stdout
     if len(result)!=len(payload) or not result.startswith(prefix) or not result.endswith(guard):
         raise ValueError('runner changed input, guard or output length')
     output = array('f')
@@ -60,22 +66,28 @@ def sum_rows(rows):
     return array('f',(x for row in rows for x in row))
 
 
-def hybrid(run, operation, folder, prompt):
+def hybrid(run, operation, folder, prompt, steps):
     import decoder
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
     tokenizer = AutoTokenizer.from_pretrained(folder, local_files_only=True)
     model = AutoModelForCausalLM.from_pretrained(folder, local_files_only=True,
-        use_safetensors=True, attn_implementation='eager', torch_dtype=torch.float32).cpu().eval()
+        use_safetensors=True, attn_implementation='eager', dtype=torch.float32).cpu().eval()
     cfg = model.config
     if (cfg.model_type,cfg.hidden_size,cfg.num_hidden_layers,cfg.rms_norm_eps)!=('llama',WIDTH,22,1e-5):
         raise ValueError('expected TinyLlama-1.1B-Chat-v1.0')
     ids = tokenizer(prompt,return_tensors='pt').input_ids
     if not 1 <= ids.shape[1] <= 32:
         raise ValueError('use 1 to 32 prompt tokens')
+    generated = []
+    def predict(prefix):
+        print(f'Step {len(generated)+1}/{steps}',flush=True)
+        return decoder.compare(model,torch.tensor([prefix]),run,operation,torch)
     with torch.inference_mode():
-        token = decoder.compare(model,ids,run,operation)
-        print('PASS hybrid next token',repr(tokenizer.decode([token])))
+        for token in decoder.generate(ids[0].tolist(),steps,tokenizer.eos_token_id,predict):
+            generated.append(token)
+            print('PASS token',token,repr(tokenizer.decode([token])),flush=True)
+    print('PASS 22-layer hybrid',tokenizer.decode(ids[0].tolist()+generated))
 
 
 def main():
@@ -83,6 +95,7 @@ def main():
     models = parser.add_mutually_exclusive_group()
     models.add_argument('--model',type=Path)
     models.add_argument('--fetch-model',action='store_true',help='cache TinyLlama weights and tokenizer from Hugging Face')
+    parser.add_argument('--tokens',type=int,default=4)
     parser.add_argument('--prompt',default='The capital of France is')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as d:
@@ -109,10 +122,11 @@ def main():
         if args.fetch_model:
             from huggingface_hub import snapshot_download
             args.model = snapshot_download('TinyLlama/TinyLlama-1.1B-Chat-v1.0',
+                revision='fe8a4ea1ffedaf415f4da2f062534de366a451e6',
                 allow_patterns=['*.json','*.safetensors','tokenizer.model'])
             print('Model snapshot',Path(args.model).name)
         if args.model:
-            hybrid(run,operation,args.model,args.prompt)
+            hybrid(run,operation,args.model,args.prompt,args.tokens)
 
 
 if __name__=='__main__':

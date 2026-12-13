@@ -2,7 +2,7 @@
 from array import array
 
 
-def first_layer(layer, x, norm, operation, tensor):
+def decoder_layer(layer, x, norm, operation, tensor):
     if len(x.shape)!=3 or x.shape[0]!=1 or not 1<=x.shape[1]<=32 or x.shape[2]!=2048:
         raise ValueError('need a single prompt of 1 to 32 tokens')
     def flat(v):
@@ -27,43 +27,73 @@ def first_layer(layer, x, norm, operation, tensor):
     return residual + mlp.down_proj(mixed)
 
 
-def compare(model, ids, norm, operation):
-    import torch
-    layer = model.model.layers[0]
+def compare(model, ids, norm, operation, torch):
+    layers = model.model.layers
+    if len(layers)!=22:
+        raise ValueError('expected 22 decoder layers')
     captured = []
     def observe(module, args, output):
         state = output[0] if isinstance(output,tuple) else output
-        captured.append((state.clone(),isinstance(output,tuple)))
-    def logits():
-        return model(input_ids=ids,use_cache=False).logits[0,-1].float()
-    hook = layer.register_forward_hook(observe)
+        captured.append((module,state.clone()))
+
+    hooks = []
     try:
-        baseline = logits()
+        for layer in layers:
+            hooks.append(layer.register_forward_hook(observe))
+        baseline = model(input_ids=ids,use_cache=False).logits[0,-1].float()
     finally:
-        hook.remove()
-    if len(captured)!=1:
-        raise RuntimeError('expected one reference layer invocation')
-    reference,wrapped = captured[0]
-    invoked = []
-    def replacement(hidden_states,*args,**kwargs):
-        result = first_layer(layer,hidden_states,norm,operation,
-                             lambda a: torch.tensor(list(a),dtype=torch.float32))
-        print('Layer 0 max absolute difference',float((result-reference).abs().max()))
-        torch.testing.assert_close(result,reference,atol=0.0005,rtol=0.0005)
-        invoked.append(True)
-        return (result,) if wrapped else result
-    original = layer.forward
-    layer.forward = replacement
-    try:
-        actual = logits()
-    finally:
-        layer.forward = original
-    if len(invoked)!=1 or not torch.isfinite(actual).all():
-        raise RuntimeError('missing hybrid layer invocation or invalid logits')
+        for hook in hooks:
+            hook.remove()
+    if len(captured)!=len(layers):
+        raise RuntimeError('missing reference activation')
+
+    calls = []
+    def rms(x,w):
+        y = norm(x,w)
+        calls.append('rms')
+        return y
+    def op(name,*args):
+        y = operation(name,*args)
+        calls.append(name)
+        return y
+    state = model.model.embed_tokens(ids)
+    worst = 0.0
+    for i,layer in enumerate(layers):
+        original,reference = captured[i]
+        if layer is not original:
+            raise RuntimeError('unexpected CPU layer order')
+        state = decoder_layer(layer,state,rms,op,
+                              lambda a: torch.tensor(list(a),dtype=torch.float32))
+        error = float((state-reference).abs().max())
+        worst = max(worst,error)
+        try:
+            torch.testing.assert_close(state,reference,atol=0.0005,rtol=0.0005)
+        except AssertionError as exc:
+            raise AssertionError(f'layer {i} failed, max error {error}') from exc
+        if i in (0,5,10,15,21):
+            print(f'Layer {i+1}/22 max difference {error:.3g}',flush=True)
+    if calls!=['rms','attention','rms','swiglu']*22:
+        raise RuntimeError('unexpected Vulkan operation sequence')
+    actual = model.lm_head(model.model.norm(state))[0,-1].float()
+    if not torch.isfinite(actual).all():
+        raise ValueError('invalid logits')
     token = int(actual.argmax())
-    print('CPU / hybrid top IDs',int(baseline.argmax()),token,
-          'max logit difference',float((actual-baseline).abs().max()))
+    print(f'{len(calls)} Vulkan calls, worst layer error {worst:.3g}, '
+          f'CPU/hybrid IDs {int(baseline.argmax())}/{token}, '
+          f'max logit difference {float((actual-baseline).abs().max()):.3g}',flush=True)
     torch.testing.assert_close(actual,baseline,atol=0.005,rtol=0.001)
     if token!=int(baseline.argmax()):
         raise ValueError('next token mismatch')
     return token
+
+
+def generate(prefix, steps, eos, predict):
+    ids = list(prefix)
+    if not ids or steps < 1 or len(ids)+steps-1>32:
+        raise ValueError('prompt length plus requested tokens must be at most 33')
+    for _ in range(steps):
+        token = predict(ids.copy())
+        ids.append(token)
+        yield token
+        if token==eos:
+            break
