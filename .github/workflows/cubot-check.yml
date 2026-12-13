@@ -1,0 +1,42 @@
+name: cuBot connection check
+on: workflow_dispatch
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'joealter/unlockCUDA' && github.ref == 'refs/heads/main' && github.actor == 'joealter'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify app identity and installation without posting
+        env:
+          APP_ID: ${{ vars.CUBOT_APP_ID }}
+          KEY: ${{ secrets.CUBOT_PRIVATE_KEY }}
+        run: |
+          python3 -I - <<'PY'
+          import base64, json, os, subprocess, time, urllib.request
+          def enc(data):
+              return base64.urlsafe_b64encode(data).rstrip(b'=')
+          key = os.environ.pop('KEY')
+          if os.environ['APP_ID'] != '6199857' or not key:
+              raise SystemExit('Check CUBOT_APP_ID and CUBOT_PRIVATE_KEY')
+          now = int(time.time())
+          claims = dict(iss='6199857', iat=now-60, exp=now+300)
+          data = enc(b'{"alg":"RS256","typ":"JWT"}') + b'.' + enc(json.dumps(claims).encode())
+          with os.fdopen(os.memfd_create('key'), 'w+b') as f:
+              f.write(key.encode())
+              f.seek(0)
+              signature = subprocess.check_output(
+                  ['openssl','dgst','-sha256','-sign',f'/proc/self/fd/{f.fileno()}'],
+                  input=data, pass_fds=(f.fileno(),))
+          token = (data + b'.' + enc(signature)).decode()
+          req = urllib.request.Request('https://api.github.com/repos/joealter/unlockCUDA/installation')
+          req.add_unredirected_header('Authorization', 'Bearer ' + token)
+          with urllib.request.urlopen(req, timeout=15) as response:
+              app = json.load(response)
+          if app['app_id'] != 6199857 or app['repository_selection'] != 'selected' or app.get('suspended_at'):
+              raise SystemExit('Check cuBot installation and repository selection')
+          for scope in ('issues', 'discussions'):
+              if app['permissions'].get(scope) != 'write':
+                  raise SystemExit('Missing write permission for ' + scope)
+          print('PASS cuBot authenticated for unlockCUDA with issue and discussion permissions')
+          PY
