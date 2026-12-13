@@ -1,5 +1,7 @@
 # CUDA sample validation
 
+The [PTX suite](../experimental/ptx/README.md) and [hardware sweep](../experimental/ptx/README.md#rtx-4080-super-results) are separate from the NVIDIA sample counts below.
+
 [Original NVIDIA collection](https://github.com/NVIDIA/cuda-samples/tree/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878) · [OpenCL](OpenCL/) · [Vulkan](Vulkan/) · [CPU](CPU/) · [Blockers](BLOCKERS.md) · [Results](results.txt)
 
 **212 projects indexed, 12 with kernel ports, 200 pending.** We count 178 leaf CMake projects in cpp and 34 Python sample directories at the linked commit. Each original name links directly to NVIDIA. Pending folders are tracking pages only. The translated computations cover vector addition, squaring and negation. Similar projects often demonstrate different host APIs using identical arithmetic. None of these counts imply complete application compatibility.

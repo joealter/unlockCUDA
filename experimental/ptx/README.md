@@ -126,6 +126,23 @@ plus runtime, staging and host memory.
   three modes. OpenCL argument binding occurs before the warmup in all
   modes, so use a fresh baseline when comparing translation changes.
 
+## RTX 4080 SUPER results
+
+[View the chart](rtx4080-super.webp) from the user-reported [507bfbb sweep](https://github.com/joealter/unlockCUDA/commit/507bfbbf0e776621e945afbbc5fc4947c69b52cd) on Windows with WSL, Vulkan driver 610.88. The optimized portable translation passed all 48 configurations in each of three rounds. Selected points below give median billions of elements per second from the host timer.
+
+| Kernel | Buffers | MiB | CUDA | Vulkan | OpenCL |
+|---|---:|---:|---:|---:|---:|
+| Energy | 8 | 60 | 101.92 | 99.65 | 76.04 |
+| Energy | 8 | 72 | 54.74 | 57.75 | 50.99 |
+| Energy | 16 | 60 | 87.92 | 81.92 | 43.25 |
+| Energy | 16 | 72 | 51.44 | 43.72 | 40.24 |
+| Blocksum | 8 | 60 | 107.82 | 106.51 | 81.92 |
+| Blocksum | 8 | 72 | 86.06 | 69.62 | 84.39 |
+| Blocksum | 16 | 60 | 90.87 | 90.51 | 65.35 |
+| Blocksum | 16 | 72 | 74.59 | 82.22 | 52.98 |
+
+The 64 MiB marker was chosen before the test. Throughput changes near it are consistent with a cache effect. The sweep compares buffer reuse and does not establish a universal tile size or a fastest translation for every GPU.
+
 ## Measure working-set effects
 
     bash experimental/fluids/profile-wsl.sh --ptx --opencl --sweep --rounds 3 --community --report "unlockCUDA-sweep-$(date +%s).json"
