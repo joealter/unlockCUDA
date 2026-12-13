@@ -201,7 +201,7 @@ def convert(root, out, row, target, compile_outputs):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog='ucc port', description=__doc__)
+    parser = argparse.ArgumentParser(prog='ucc project-crawler', description=__doc__)
     parser.add_argument('root', nargs='?', default='.', type=Path)
     parser.add_argument('-o', '--output', type=Path)
     parser.add_argument('--target', choices=('cpu','opencl','vulkan'), default='cpu')

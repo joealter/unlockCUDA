@@ -2,7 +2,7 @@
 
 **Free the world's GPU code.**
 
-## Project mode · experimental branch
+## project-crawler · experimental branch
 
 Run `./ucc` or `python3 ucc.pyz` to open cuBot. It inventories the current directory locally. Type `open /path/to/My Project`, then `scan project`, `port this project to Vulkan` or `build this project`. The local prompt understands fixed commands and asks before compiling. No source goes to a model. Type `chat` for the separate browser guide.
 
@@ -267,8 +267,10 @@ Type `validate my gpu` in the console from a full checkout. Select `vk` or `cl`.
 
 ### Try NVIDIA cudaTensorCoreGemm on Vulkan
 
+On WSL, run `bash gemm-wsl.sh` from the checkout. This builds a temporary Windows runner using MinGW-w64 and the Windows Vulkan SDK. Install glslangValidator in WSL. Pass a local sample path to skip downloading.
+
 Run `python3 -S test_gemm.py` with glslangValidator, g++, Vulkan headers, loader and a compatible device. Pass a local .cu path to skip downloading the [pinned sample](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/3_CUDA_Features/cudaTensorCoreGemm/cudaTensorCoreGemm.cu). Set UCC_VK_RUNNER to use a compatible prebuilt runner. Temporary builds leave existing reports intact.
 
-Project mode recognizes this exact source by digest and substitutes a handwritten 16×16 tiled shader for the operation shared by both kernel paths. The test host checks every output of four reduced square cases (16, 32, 48 and 128) against a CPU reference, plus input and guard integrity. Packed FP16 inputs, column-major B, FP32 accumulation, alpha 1.1 and beta 1.2. Absolute tolerance 0.00005 for these fixtures.
+The project-crawler adapter recognizes this exact source by digest and substitutes a handwritten 16×16 tiled shader for the operation shared by both kernel paths. The test host checks every output of four reduced square cases (16, 32, 48 and 128) against a CPU reference, plus input and guard integrity. Packed FP16 inputs, column-major B, FP32 accumulation, alpha 1.1 and beta 1.2. Absolute tolerance 0.00005 for these fixtures.
 
 This is a sample-specific math check. General WMMA translation, native Tensor Core acceleration, the original 4096-square application and native CUDA timing remain untested here.
