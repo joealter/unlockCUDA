@@ -40,7 +40,7 @@ jobs:
           if (mode not in ('owner','community') or (mode == 'owner' and author != 'joealter')
                   or event['action'] != 'created' or event['repository']['full_name'] != 'joealter/unlockCUDA'
                   or event['discussion']['number'] != 5
-                  or comment['user']['type'] != 'User' or comment.get('parent_id')
+                  or comment['user']['type'] != 'User'
                   or not comment['body'].lower().startswith('@cubot ')):
               raise SystemExit(0)
           question = comment['body'][7:].strip()
@@ -92,18 +92,32 @@ jobs:
           check = graphql("""query($id:ID!) {
             node(id:$id) { ... on DiscussionComment {
               body author { login } replyTo { id } discussion { id locked }
-              replies(first:100) { nodes { body author { login } } pageInfo { hasNextPage } }
             } }
           }""", id=comment['node_id'])['node']
-          if (not check or check['replyTo'] or check['discussion']['locked']
+          if (not check or check['discussion']['locked']
                   or check['discussion']['id'] != event['discussion']['node_id']
                   or (check['author'] or {}).get('login') != author
                   or check['body'] != comment['body']):
               raise SystemExit(0)
           marker = '<!-- cubot-answer-%d -->' % int(comment['id'])
-          if check['replies']['pageInfo']['hasNextPage'] or any(
-                  marker in r['body'] for r in check['replies']['nodes']):
-              raise SystemExit(0)
+          parent = (check['replyTo'] or {}).get('id') or comment['node_id']
+          cursor = None
+          while True:
+              page = graphql("""query($id:ID!, $cursor:String) {
+                node(id:$id) { ... on DiscussionComment {
+                  replies(first:100, after:$cursor) {
+                    nodes { body author { login } }
+                    pageInfo { hasNextPage endCursor }
+                  }
+                } }
+              }""", id=parent, cursor=cursor)['node']['replies']
+              if any((r['author'] or {}).get('login','').lower() == 'unlockcuda-cubot[bot]'
+                     and marker in r['body'] for r in page['nodes']):
+                  print('Already answered')
+                  raise SystemExit(0)
+              if not page['pageInfo']['hasNextPage']:
+                  break
+              cursor = page['pageInfo']['endCursor']
 
           from datetime import datetime, timezone
           def utc_day():
@@ -171,15 +185,31 @@ jobs:
           req.add_unredirected_header('Authorization','Bearer '+ai_key)
           if utc_day() != day:
               raise SystemExit('UTC day changed')
-          with urllib.request.urlopen(req, timeout=50) as response:
-              result = json.load(response)
+          try:
+              with urllib.request.urlopen(req, timeout=50) as response:
+                  result = json.load(response)
+          except urllib.error.HTTPError as exc:
+              if exc.code != 429:
+                  raise SystemExit(f'OpenAI request failed (HTTP {exc.code})') from None
+              reason = 'unknown limit; check project usage and limits'
+              try:
+                  error = json.loads(exc.read(16384))['error']
+                  codes = {error.get('type'), error.get('code')}
+                  if codes & {'insufficient_quota','credit_balance_exhausted','billing_hard_limit_reached'}:
+                      reason = 'quota or credit limit; check project billing'
+                  elif codes & {'rate_limit_exceeded','rate_limit_error','requests','tokens'}:
+                      reason = 'rate limit; wait before sending a new question'
+              except (ValueError, KeyError, AttributeError, TypeError):
+                  pass
+              raise SystemExit('OpenAI HTTP 429: ' + reason) from None
           answer = '\n'.join(part['text'] for item in result['output'] if item['type']=='message'
                              for part in item['content'] if part['type']=='output_text').strip()
           if (result.get('status') != 'completed' or not answer or len(answer)>3000
                   or re.search(r'(?i)https?://|www\.|@|-----BEGIN|sk-[a-z0-9_-]{12,}', answer)):
               raise SystemExit('No complete publishable response')
           # Indent model output as literal Markdown to prevent images, markup and hidden links.
-          body = ('**cuBot 🤖💪 · AI-generated pilot reply**\n\n'
+          reference = f"[Question](https://github.com/joealter/unlockCUDA/discussions/5#discussioncomment-{int(comment['id'])})"
+          body = (reference + ' · **cuBot 🤖💪 · AI-generated pilot reply**\n\n'
                   + '\n'.join('    '+line for line in answer.splitlines())
                   + f'\n\n[Project docs at {sha[:7]}](https://github.com/joealter/unlockCUDA/tree/{sha})'
                   + '\n\n' + marker)
@@ -187,6 +217,6 @@ jobs:
             addDiscussionComment(input:{discussionId:$id,replyToId:$parent,body:$body}) {
               comment { url }
             }
-          }""", id=check['discussion']['id'], parent=comment['node_id'], body=body)
+          }""", id=check['discussion']['id'], parent=parent, body=body)
           print('Published', sent['addDiscussionComment']['comment']['url'])
           PY
