@@ -264,3 +264,11 @@ The most useful contribution right now is a small kernel you can share, an input
 Type `validate my gpu` in the console from a full checkout. Select `vk` or `cl`. The local test runs standard kernels, workgroups and two analytic fluid profiles. It writes a JSON report in the current directory. Device labels come from the fluid runs and are not proof of hardware acceleration. Only use UCC_VK_RUNNER with a trusted executable. It also applies to standard Vulkan validation.
 
 **No reporting service is configured.** This preview makes no automatic uploads or public posts. The report includes OS family, backend, external runner flag, recognized device and driver text, outcomes and fluid error metrics. Inspect it before sharing. A future configured community service requires affirmative acceptance before running and automatically sends subsequent community reports, including failures. The console asks again if the terms or destination change. Type `reset consent` to clear stored acceptance. This does not remove previously delivered reports. Separate offline translation and validation commands remain available.
+
+### Try NVIDIA cudaTensorCoreGemm on Vulkan
+
+Run `python3 -S test_gemm.py` with glslangValidator, g++, Vulkan headers, loader and a compatible device. Pass a local .cu path to skip downloading the [pinned sample](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/3_CUDA_Features/cudaTensorCoreGemm/cudaTensorCoreGemm.cu). Set UCC_VK_RUNNER to use a compatible prebuilt runner. Temporary builds leave existing reports intact.
+
+Project mode recognizes this exact source by digest and substitutes a handwritten 16×16 tiled shader for the operation shared by both kernel paths. The test host checks every output of four reduced square cases (16, 32, 48 and 128) against a CPU reference, plus input and guard integrity. Packed FP16 inputs, column-major B, FP32 accumulation, alpha 1.1 and beta 1.2. Absolute tolerance 0.00005 for these fixtures.
+
+This is a sample-specific math check. General WMMA translation, native Tensor Core acceleration, the original 4096-square application and native CUDA timing remain untested here.

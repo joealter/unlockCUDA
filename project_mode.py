@@ -1,5 +1,6 @@
 """Conservative local project inventory and independent kernel builds."""
 import argparse
+import gemm
 import json
 import os
 from pathlib import Path
@@ -172,6 +173,12 @@ def convert(root, out, row, target, compile_outputs):
             result = build(f, target, app)
             row['artifacts'].append(str(result.relative_to(out)))
 
+    if target == 'vulkan' and gemm.matches(text):
+        row['adapter'] = 'cudaTensorCoreGemm: one tiled GEMM replaces both kernel paths, validation host only'
+        print(row['adapter'])
+        emit('gemm.comp', gemm.SHADER)
+        return
+
     for index, (name, start, end) in enumerate(units):
         try:
             if is_ptx:
@@ -243,7 +250,7 @@ def summary(root):
     print(f'{root}: {len(rows)} source/build files, {count} kernel candidates.')
     deps = sorted({d for row in rows for d in row.get('dependencies', [])})
     if 'wmma::mma_sync' in deps:
-        print('Tensor Core WMMA detected. Matrix operations need a separate port.')
+        print('WMMA detected. Vulkan supports the pinned cudaTensorCoreGemm operation only.')
     if deps:
         print('Check dependencies:', ', '.join(deps[:12]))
     if data['errors'] or any(r['blockers'] for r in rows):
