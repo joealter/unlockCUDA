@@ -2,6 +2,29 @@
 
 **Free the world's GPU code.**
 
+## Project mode · experimental branch
+
+Run `./ucc` or `python3 ucc.pyz` to open cuBot. It inventories the current directory locally. Type `open /path/to/My Project`, then `scan project`, `port this project to Vulkan` or `build this project`. The local prompt understands fixed commands and asks before compiling. No source goes to a model. Type `chat` for the separate browser guide.
+
+```sh
+./ucc --scan ./MyProject
+./ucc ./MyProject --target vulkan
+./ucc ./MyProject --target opencl
+./ucc ./MyProject --build --target cpu
+python3 -S test_project.py
+```
+
+The default target is CPU. The CLI writes a fresh sibling tree such as `MyProject-ucc-cpu` with a per-file `report.json`. Choose a different destination with `-o` (the directory must not exist). The console adds a numeric suffix on repeat runs. Scan mode prints JSON only. Conversion returns 1 for blockers or no output, and retains successful artifacts. A clean report does not prove numerical correctness.
+
+Only use `--build` on trusted code. It invokes g++ for C++17 shared libraries and supported CPU hosts, glslangValidator for SPIR-V or clang for OpenCL LLVM bitcode. Generated programs are never automatically run. Review outputs before use and preserve upstream notices.
+
+This is a lexical scan of common source and build files, skipping symlinks, virtual environments and files over 4 MB. It extracts simple CUDA kernels and standalone PTX. It does not preprocess macros, resolve the full dependency graph, execute build scripts, link arbitrary projects or replace libraries such as cuDNN. Host rewriting covers a single synchronous 256-thread 1D ceil_div launch with simple managed float buffers. GPU host integration remains manual.
+
+### Two pinned NVIDIA checks
+
+- [vectorAdd](https://github.com/NVIDIA/cuda-samples/tree/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/0_Introduction/vectorAdd) — place vectorAdd.cu alone in a directory called vectorAdd. Run `./ucc vectorAdd --build`, then `./vectorAdd-ucc-cpu/vectorAdd.cu/host.exe 65537`. The original serial comparison matched the translated CPU kernel at 1, 257, 65537 and 1048576 elements. Both ran on CPU. Check the printed result because the sample can exit successfully on mismatch.
+- [cudaTensorCoreGemm](https://github.com/NVIDIA/cuda-samples/tree/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/3_CUDA_Features/cudaTensorCoreGemm) — both kernels flagged for unsupported WMMA matrix operations. No successful inference or GPU execution is claimed.
+
 **New in 0.3.0** · [Compile a restricted PTX kernel](experimental/ptx/README.md) to C++17, OpenCL C or Vulkan without the original CUDA source. Includes local validation and an optional NVIDIA driver comparison.
 
 **Timing note.** Earlier PTX benchmark results were unreliable because collecting timings too frequently added overhead.
