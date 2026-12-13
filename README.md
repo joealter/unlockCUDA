@@ -30,6 +30,10 @@ All 48 configurations passed in each of three rounds on this card. Each host tim
 
 ## Need help?
 
+**cuBot 🤖💪 is in setup.** Automatic replies and diagnostic lookup are still offline. [Ask a question](https://github.com/joealter/unlockCUDA/issues/new) with your OS, GPU, driver, backend, project version and a short error excerpt. Remove secrets and private paths before posting.
+
+[How the cuBot connection check works](docs/guide.md#cubot-connection-check)
+
 [Download the offline helper](https://github.com/joealter/unlockCUDA/raw/refs/heads/main/help/index.html) or double-click `help/index.html` in the checkout. Ask about Ubuntu setup, WSL, a missing header, or any catalog entry. It uses built-in guidance. **Ask ChatGPT** prepares an editable question labeled “Source: Unlock CUDA console” with the project link and your latest question. Review it, remove private details and paste it into ChatGPT yourself. Opening the link sends no question. **Copy for Codex** prepares a prompt to review and paste yourself. No account or installation is needed to use the guide.
 
 For conversational help with your own project, select **Use local model** and enter your model ID. This requires your own Chat Completions server at `http://127.0.0.1:8000/v1/chat/completions` and browser access from the page. If blocked, use offline help or Copy for Codex. Check the server’s logging and forwarding policies first. Chat sends project guidance, matching public sample names, your question and up to four previous exchanges. The page never runs replies.
