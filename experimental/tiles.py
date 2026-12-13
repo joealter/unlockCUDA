@@ -26,7 +26,45 @@ def shader(kind, backend):
         int i=int(gl_LocalInvocationID.x),g=int(gl_WorkGroupID.x);
         """
         barrier = "barrier();"
-    if kind == "reduction":
+    if kind == "scan":
+        body = """
+        int k=g*64+i;
+        a[i]=k<n?d[k]:0.0f;
+        SYNC
+        for(int stride=1;stride<64;stride*=2){
+          float value=a[i];
+          if(i>=stride) value+=a[i-stride];
+          SYNC
+          a[i]=value;
+          SYNC
+        }
+        if(k<n) d[n+k]=a[i];
+        """
+    elif kind == "offset":
+        body = """
+        int k=g*64+i;
+        if(k<n) d[2*n+k]=d[k]+d[n+g];
+        """
+    elif kind == "bitonic":
+        body = """
+        int k=g*64+i;
+        a[i]=k<n?d[k]:1.0e30f;
+        SYNC
+        for(int width=2;width<=64;width*=2){
+          for(int stride=width/2;stride>0;stride/=2){
+            int peer=i^stride;
+            if(i<peer){
+              float x=a[i], y=a[peer];
+              bool up=(i&width)==0;
+              a[i]=up?min(x,y):max(x,y);
+              a[peer]=up?max(x,y):min(x,y);
+            }
+            SYNC
+          }
+        }
+        if(k<n) d[n+k]=a[i];
+        """
+    elif kind == "reduction":
         body = """
         int k=g*64+i;
         a[i]=k<n?d[k]:0.0f;
@@ -82,9 +120,33 @@ def run(exe, path, x, expected, k=1):
     return list(result[offset : offset + len(expected)])
 
 
-def test(exe, path, kind):
+def scan(exe, path, offset, x):
+    from itertools import accumulate
+
+    local = []
+    for j in range(0, len(x), 64):
+        local.extend(accumulate(x[j:j+64]))
+    partial = run(exe, path, x, local)
+    if len(x) <= 64:
+        return partial
+    # Derive block totals from verified device output, including a short tail.
+    sums = [partial[min(j+64, len(x))-1] for j in range(0, len(x), 64)]
+    prefixes = scan(exe, path, offset, sums)
+    offsets = [0] + prefixes[:-1] + [0] * (len(x)-len(prefixes))
+    return run(exe, offset, partial + offsets, list(accumulate(x)), 2)
+
+
+def test(exe, path, kind, offset=None):
     rng = random.Random(91)
-    if kind == "reduction":
+    if kind in ("scan", "bitonic"):
+        for n in [1, 2, 63, 64, 65, 257, 4097]:
+            x = [rng.randrange(-8, 9) for _ in range(n)]
+            if kind == "scan":
+                scan(exe, path, offset, x)
+            else:
+                ref = [v for j in range(0, n, 64) for v in sorted(x[j:j+64])]
+                run(exe, path, x, ref)
+    elif kind == "reduction":
         for n in [1, 2, 63, 64, 65, 257, 4097]:
             x = [rng.randrange(-8, 9) for _ in range(n)]
             ref = sum(x)
@@ -126,8 +188,11 @@ if __name__ == "__main__":
             if backend not in ("cl", "vk"):
                 raise SystemExit("choose cl or vk")
             engine = build(folder, backend)
-            for kind in ("transpose", "matrixMul", "reduction"):
+            extra = folder / ("offset.cl" if backend == "cl" else "offset.comp")
+            extra.write_text(shader("offset", backend))
+            offset = compile_kernel(extra, backend)
+            for kind in ("transpose", "matrixMul", "reduction", "scan", "bitonic"):
                 path = folder / (kind + (".cl" if backend == "cl" else ".comp"))
                 path.write_text(shader(kind, backend))
-                test(engine, compile_kernel(path, backend), kind)
+                test(engine, compile_kernel(path, backend), kind, offset)
                 print("PASS", backend, kind, "7 sizes", flush=True)
