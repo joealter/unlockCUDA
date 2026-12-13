@@ -116,28 +116,23 @@ def main():
                             raise ValueError(
                                 name + " OpenCL reference or guard mismatch"
                             )
-                        tag, model, driver, span, elapsed, active, gap = (
-                            info.splitlines()[-1].split("\t")
-                        )
-                        span, elapsed = float(span), float(elapsed)
-                        if tag != "OpenCL16" or not all(
-                            math.isfinite(x) and x > 0 for x in (span, elapsed)
+                        tag, model, driver, elapsed = info.splitlines()[-1].split("\t")
+                        total = float(elapsed)
+                        if (
+                            tag != "OpenCLHost144"
+                            or not math.isfinite(total)
+                            or total <= 0
                         ):
                             raise ValueError("invalid OpenCL timing")
+                        if "cuda" in row and model != cu["device"]:
+                            raise ValueError(f"OpenCL device mismatch: {model}")
                         row["opencl"] = dict(
                             device=model,
                             driver=driver,
-                            event_us=float(active),
-                            gap_us=float(gap),
-                            gpu_median_us=span,
-                            host_median_us=elapsed,
+                            dispatches=144,
+                            host_total_us=total,
+                            host_mean_us=total / 144,
                         )
-                        if "cuda" in row:
-                            if model != cu["device"]:
-                                raise ValueError(f"OpenCL device mismatch: {model}")
-                            row["opencl_throughput_percent"] = (
-                                100 * cu["gpu_median_us"] / span
-                            )
                     if args.rounds > 1:
                         row["round"] = iteration
                         rows.append(row)
@@ -152,7 +147,7 @@ def main():
                         fields["device_local"],
                         flush=True,
                     )
-                    for key in ("vulkan", "cuda", "opencl"):
+                    for key in ("vulkan", "cuda"):
                         if key in row:
                             print(
                                 f"  {key}: GPU {row[key]['gpu_median_us']:.4f} us, host {row[key]['host_median_us']:.4f} us per dispatch",
@@ -163,9 +158,9 @@ def main():
                             f"  Vulkan / CUDA GPU throughput: {row['throughput_percent']:.1f}%",
                             flush=True,
                         )
-                    if "opencl_throughput_percent" in row:
+                    if "opencl" in row:
                         print(
-                            f"  OpenCL / CUDA GPU throughput: {row['opencl_throughput_percent']:.1f}%"
+                            f"  OpenCL host {row['opencl']['host_total_us']:.2f} us / 144 dispatches = {row['opencl']['host_mean_us']:.4f} us each"
                         )
     if args.rounds > 1:
         for i in range(4):
@@ -184,11 +179,15 @@ def main():
                 data = [r[key] for r in group]
                 if len({d["device"] for d in data}) != 1:
                     raise ValueError("device changed between rounds")
+                if key == "opencl":
+                    times = [d["host_mean_us"] for d in data]
+                    print(
+                        f"  opencl host {median(times):.4f} [{min(times):.4f}, {max(times):.4f}] us per dispatch (144 per interval)"
+                    )
+                    continue
                 times = [d["gpu_median_us"] for d in data]
                 host = median(d["host_median_us"] for d in data)
                 line = f"  {key} GPU {median(times):.4f} [{min(times):.4f}, {max(times):.4f}] host {host:.4f} us"
-                if key == "opencl":
-                    line += f" event {median(d['event_us'] for d in data):.4f} gap {median(d['gap_us'] for d in data):.4f} us"
                 if key != "cuda" and "cuda" in group[0]:
                     ratios = [
                         100 * r["cuda"]["gpu_median_us"] / r[key]["gpu_median_us"]

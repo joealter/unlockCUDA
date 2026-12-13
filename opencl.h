@@ -29,11 +29,7 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   cl_int err;
   auto ctx = clCreateContext(nullptr, 1, &device, nullptr, nullptr, &err);
   CHECK(err);
-#ifdef UCC_CL_BATCH
-  auto q = clCreateCommandQueue(ctx, device, CL_QUEUE_PROFILING_ENABLE, &err);
-#else
   auto q = clCreateCommandQueue(ctx, device, 0, &err);
-#endif
   CHECK(err);
   auto ptr = code.c_str();
   auto prog = clCreateProgramWithSource(ctx, 1, &ptr, nullptr, &err);
