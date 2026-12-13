@@ -8,7 +8,7 @@ Run `python3 -S experimental/tiles.py` from the repository root with the [Linux 
 - Bitonic sort orders each independent block of up to 64 values using 21 compare-exchange stages. This is a block sort only. Both new tests use the reduction lengths, with signed inputs and duplicates. A large sentinel pads partial sort blocks for the tested input range.
 - Inputs use small integer values represented as float32 for exact comparison. General floating-point accuracy, rectangular matrices and performance remain untested.
 
-All 70 size/backend combinations passed on Linux CPU software drivers (PoCL and Mesa llvmpipe). Physical GPU testing remains open for these experiments.
+All 70 size/backend combinations passed on Linux CPU software drivers (PoCL and Mesa llvmpipe). A user reported 35/35 Vulkan checks on an RTX 4080 SUPER at c07dad0 via the WSL bridge. See also [NVIDIA fluid kernel validation](fluids/README.md).
 
 ## Try one translation
 

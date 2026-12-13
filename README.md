@@ -24,7 +24,9 @@ The browser console includes the same public product and version label (`unlockC
 
 Throughput stays in memory. **Show session totals** lets volunteers review and manually share only reply and token counts. Token totals cover replies with both input and output counts. Replies/min divides completed replies by active request time, including server latency. Output tokens/s uses only replies reporting completion tokens and their corresponding request time. **Start over** clears the conversation and rates. No usage reports are uploaded.
 
-The separate workgroup suite passed 70 size/backend checks across tiled matrix multiplication, transpose, reduction, inclusive scan and block bitonic sort on CPU software drivers. Physical GPU testing of this suite is pending.
+The separate workgroup suite passed 70 size/backend checks across tiled matrix multiplication, transpose, reduction, inclusive scan and block bitonic sort on CPU software drivers. A user reported 35/35 Vulkan checks on an RTX 4080 SUPER at c07dad0.
+
+[Fluid kernel validation](experimental/fluids/README.md) compares the shared diffusion and projection stage from NVIDIA’s [fluidsGL](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/5_Domain_Specific/fluidsGL/fluidsGL_kernels.cu#L167-L216) and [fluidsGLES](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/8_Platform_Specific/Tegra/fluidsGLES/fluidsGLES_kernels.cu#L166-L215) against the pinned function running on CPU.
 
 ## 0.2.1 release notes
 
