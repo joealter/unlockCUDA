@@ -87,7 +87,7 @@ This opt-in mode accepts a single extracted kernel, an optional template with ty
 
 ## cuBot connection check
 
-In GitHub Discussion #5, start a comment or reply with @cuBot followed by a space. For context, reply in the same thread. Follow-ups include up to four of your earlier public cuBot exchanges. Use @cuBot recap for up to eight public cuBot exchanges across participants under that top-level comment. Private diagnostic lookup is offline. For help, open a GitHub issue with your OS, GPU, driver, backend, Unlock CUDA version and a short redacted error. Never share keys, tokens or private code.
+In GitHub Discussion #5, start a comment or reply with @cuBot followed by a space. For context, reply in the same thread. If a reply does not appear, save any unfinished draft, refresh the GitHub Discussion page and expand the replies under the original comment. You do not need to post again. Follow-ups include up to four of your earlier public cuBot exchanges. Use @cuBot recap for up to eight public cuBot exchanges across participants under that top-level comment. Private diagnostic lookup is offline. For help, open a GitHub issue with your OS, GPU, driver, backend, Unlock CUDA version and a short redacted error. Never share keys, tokens or private code.
 
 The owner can run Actions → cuBot connection check → Run workflow on main. PASS verifies GitHub App authentication, installation and issue and discussion permissions. It sends no messages and uses no AI credits. The check makes one authenticated read of the GitHub installation. It does not contact Drive, upload benchmarks or test a live conversation. Local translation and validation need no GitHub credentials.
 

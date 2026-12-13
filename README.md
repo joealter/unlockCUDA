@@ -38,6 +38,8 @@ I know the project down to the nitty-gritty, from how we translate PTX to why we
 
 Start a comment or reply with `@cuBot ` and a question (up to 1,500 characters). You can also use `@unlockcuda-cubot[bot]` or edit an unmentioned comment to add the prefix. Editing an answered question does not request a second answer.
 
+**Waiting for a reply?** If a reply does not appear, save any unfinished draft, refresh the GitHub Discussion page and expand the replies under the original comment. You do not need to post again.
+
 **Continue the conversation** by replying under the same top-level comment. Try `@cuBot Why did that help Vulkan?` cuBot reconstructs up to four of your earlier question-and-answer pairs from that thread. A new top-level comment starts fresh.
 
 **Catch up** with `@cuBot recap` as a reply. This summarizes up to eight recent public cuBot exchanges in that thread, including other participants’ bot-directed questions. It skips ordinary conversation. Answers link back to the question.
