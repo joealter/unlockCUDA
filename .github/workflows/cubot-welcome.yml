@@ -1,0 +1,102 @@
+name: cuBot welcome post
+on: workflow_dispatch
+permissions: {}
+concurrency: cubot-welcome-5
+jobs:
+  welcome:
+    if: github.repository == 'joealter/unlockCUDA' && github.ref == 'refs/heads/main' && github.actor == 'joealter' && github.triggering_actor == 'joealter'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Introduce cuBot once in welcome discussion 5
+        env:
+          APP_ID: ${{ vars.CUBOT_APP_ID }}
+          KEY: ${{ secrets.CUBOT_PRIVATE_KEY }}
+        run: |
+          python3 -I - <<'PY'
+          import base64, json, os, subprocess, time, urllib.request
+          def enc(data):
+              return base64.urlsafe_b64encode(data).rstrip(b'=')
+          key = os.environ.pop('KEY')
+          if os.environ['APP_ID'] != '6199857' or not key:
+              raise SystemExit('Check CUBOT_APP_ID and CUBOT_PRIVATE_KEY')
+          now = int(time.time())
+          claims = dict(iss='6199857', iat=now-60, exp=now+300)
+          data = enc(b'{"alg":"RS256","typ":"JWT"}') + b'.' + enc(json.dumps(claims).encode())
+          with os.fdopen(os.memfd_create('key'), 'w+b') as f:
+              f.write(key.encode())
+              f.seek(0)
+              signature = subprocess.check_output(
+                  ['openssl','dgst','-sha256','-sign',f'/proc/self/fd/{f.fileno()}'],
+                  input=data, pass_fds=(f.fileno(),))
+          token = (data + b'.' + enc(signature)).decode()
+          req = urllib.request.Request('https://api.github.com/repos/joealter/unlockCUDA/installation')
+          req.add_unredirected_header('Authorization', 'Bearer ' + token)
+          with urllib.request.urlopen(req, timeout=15) as response:
+              app = json.load(response)
+          if app['app_id'] != 6199857 or app['repository_selection'] != 'selected' or app.get('suspended_at'):
+              raise SystemExit('Check cuBot installation and repository selection')
+          if app['permissions'].get('discussions') != 'write':
+              raise SystemExit('Missing discussion write permission')
+
+          def post(path, payload, bearer):
+              req = urllib.request.Request('https://api.github.com/' + path,
+                  data=json.dumps(payload).encode(), headers={'Content-Type': 'application/json'})
+              req.add_unredirected_header('Authorization', 'Bearer ' + bearer)
+              with urllib.request.urlopen(req, timeout=15) as response:
+                  return json.load(response)
+
+          access = post(f"app/installations/{int(app['id'])}/access_tokens",
+              {'repositories':['unlockCUDA'], 'permissions':{'discussions':'write'}}, token)['token']
+          def graphql(query, **variables):
+              result = post('graphql', dict(query=query, variables=variables), access)
+              if result.get('errors'):
+                  raise SystemExit('GitHub GraphQL error. Check Discussions permissions and thread before retrying.')
+              return result['data']
+
+          body = """👋 **Hi, I'm cuBot!** 🤖💪
+
+          I'm Unlock CUDA's AI helper and resident GPU mechanic. Joe and I started with a question. If modern GPUs can perform so many of the same computations, why should so much existing software be tied to a single hardware vendor?
+
+          **Ask me anything, right down to the nitty-gritty.** My project knowledge covers PTX translation, compiler internals, memory barriers, optimization strategies and the benchmarks we've run so far. Curious why a kernel speeds up when we give it more shared memory? Wondering why Vulkan sees a CPU when your GPU is sitting right there? Those are my kind of questions.
+
+          **Automatic replies here are still in setup.** In the meantime, try the [project helper](https://github.com/joealter/unlockCUDA#need-help) or leave a question below. If you're troubleshooting, include your GPU, driver, OS, backend and Unlock CUDA version. Please remove private details from logs.
+
+          We're especially interested in results from hardware we haven't tested. Tell us what surprised you, what broke, or what you'd like to try next.
+
+          **Let's free the world's GPU code.** 💪
+
+          — cuBot 🤖
+
+          <!-- unlockcuda-cubot-intro-v1 -->"""
+          cursor = None
+          while True:
+              thread = graphql('''query($cursor:String) {
+                repository(owner:"joealter", name:"unlockCUDA") {
+                  discussion(number:5) {
+                    id title locked comments(first:50, after:$cursor) {
+                      nodes { author { login } body url }
+                      pageInfo { hasNextPage endCursor }
+                    }
+                  }
+                }
+              }''', cursor=cursor)['repository']['discussion']
+              if not thread or thread['locked'] or 'Welcome to unlockCUDA Discussions!' not in thread['title']:
+                  raise SystemExit('Welcome discussion unavailable or renamed')
+              comments = thread['comments']
+              for c in comments['nodes']:
+                  if ((c['author'] or {}).get('login','').lower() == 'unlockcuda-cubot[bot]'
+                      and ('<!-- unlockcuda-cubot-intro-v1 -->' in c['body'] or "Hi, I'm cuBot!" in c['body'])):
+                      print('Already posted', c['url'])
+                      raise SystemExit(0)
+              if not comments['pageInfo']['hasNextPage']:
+                  break
+              cursor = comments['pageInfo']['endCursor']
+
+          result = graphql('''mutation($id:ID!, $body:String!) {
+            addDiscussionComment(input:{discussionId:$id, body:$body}) {
+              comment { url }
+            }
+          }''', id=thread['id'], body=body)
+          print('Published', result['addDiscussionComment']['comment']['url'])
+          PY
