@@ -4,6 +4,8 @@
 
 *Vibe coded in Astra by Joe Alter.*
 
+[Sponsor Joe Alter on GitHub](https://github.com/sponsors/joealter) to support work on CUDA translation and cross-platform testing.
+
 What if you could take a CUDA kernel you wrote fifteen years ago, run it on the CPU in your laptop, and then try it on another vendor's GPU without rewriting it twice?
 
 Unlock CUDA is an open-source experiment in making that possible. The goal is to preserve the work people have already put into scientific computing, graphics, simulation and machine learning.
