@@ -20,6 +20,8 @@ Experimental [workgroup translation](experimental/README.md) supports the includ
 
 For conversational help with your own project, select **Use local model** and enter your model ID. This requires your own Chat Completions server at `http://127.0.0.1:8000/v1/chat/completions` and browser access from the page. If blocked, use offline help or Copy for Codex. Check the server’s logging and forwarding policies first. Chat sends project guidance, matching public sample names, your question and up to four previous exchanges. The page never runs replies.
 
+The browser console includes the same public product and version label (`unlockCUDA/0.2.1`) in the optional local model prompt and the ChatGPT and Codex handoffs. It identifies no individual or installation and triggers no separate network request.
+
 Throughput stays in memory. **Show session totals** lets volunteers review and manually share only reply and token counts. Token totals cover replies with both input and output counts. Replies/min divides completed replies by active request time, including server latency. Output tokens/s uses only replies reporting completion tokens and their corresponding request time. **Start over** clears the conversation and rates. No usage reports are uploaded.
 
 The separate workgroup suite passed 70 size/backend checks across tiled matrix multiplication, transpose, reduction, inclusive scan and block bitonic sort on CPU software drivers. Physical GPU testing of this suite is pending.
