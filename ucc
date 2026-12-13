@@ -2,6 +2,7 @@
 """Compiler-style entry point for portable kernel artifacts."""
 
 from unlock import *
+from build_loop import reporting
 from translate import parallel, elementwise
 import tempfile
 import subprocess, sys
@@ -92,6 +93,8 @@ def setup():
 
 
 def assistant(phrase):
+    if phrase in reporting.COMMANDS:
+        return reporting.control(phrase)
     if phrase == "reset consent":
         (Path.home() / ".config" / "unlockCUDA" / "community.accepted").unlink(
             missing_ok=True
@@ -126,10 +129,11 @@ def console():
     status = 0
     while True:
         try:
+            reporting.helper_notice()
             phrase = " ".join(input("ucc> ").lower().split())
             if phrase in ("exit", "quit"):
                 return status
-            if phrase in COMMANDS or phrase in (
+            if phrase in reporting.COMMANDS or phrase in COMMANDS or phrase in (
                 "setup",
                 "chat",
                 "reset consent",
@@ -145,6 +149,7 @@ def console():
                     "chat",
                     "reset consent",
                     "validate my gpu",
+                    *reporting.COMMANDS,
                     *COMMANDS,
                     "exit",
                     sep="\n",
@@ -159,7 +164,7 @@ def console():
 if len(sys.argv) == 1 or sys.argv[1:] == ["console"]:
     sys.exit(console())
 phrase = " ".join(" ".join(sys.argv[1:]).lower().split())
-if phrase in COMMANDS or phrase in (
+if phrase in reporting.COMMANDS or phrase in COMMANDS or phrase in (
     "setup",
     "chat",
     "reset consent",

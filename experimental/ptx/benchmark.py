@@ -48,13 +48,21 @@ def main(argv=None, export=None):
         action="store_true",
         help="Write a local shareable sweep or tuning summary",
     )
+    parser.add_argument(
+        "--min-gain",
+        type=float,
+        default=0,
+        help="Minimum percent time reduction to replace optimized defaults",
+    )
     args = parser.parse_args(argv)
+    if not 0 <= args.min_gain < 100 or (args.min_gain and not args.tune_build):
+        parser.error("--min-gain requires --tune-build and a percentage in [0,100)")
     if args.tune_build:
         if args.report or args.baseline or args.sweep:
             parser.error(
                 "Use --tune-build with --rounds, --large, --opencl or --subgroup"
             )
-        from tune_build import tune
+        from build_loop.tuning import tune
 
         return tune(args, main)
     if args.community and not args.sweep:

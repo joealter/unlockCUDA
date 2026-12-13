@@ -15,6 +15,8 @@ TARGETS = {"cl": ("OpenCL", ".cl"), "vk": ("Vulkan", ".comp")}
 
 
 def tune(entry, op, target, exe, args):
+    from build_loop import reporting
+
     folder, ext = TARGETS[target]
     original = (ROOT / folder / entry).with_suffix(ext).read_text()
     notice, marker, baseline = original.partition("*/")
@@ -58,7 +60,12 @@ def tune(entry, op, target, exe, args):
         (dest / "report.json").write_text(json.dumps(state, indent=2))
         print(folder, entry, attempt, trial.get("median_us", "rejected"), flush=True)
         if not attempt and "error" in trial:
+            if args.active:
+                reporting.finish(args.active, [reporting.trial_summary(state, op)])
             raise SystemExit(f"Baseline failed. See {dest}/report.json")
+
+    if args.active:
+        reporting.finish(args.active, [reporting.trial_summary(state, op)])
 
 
 def main():
@@ -91,6 +98,9 @@ def main():
         parser.error("request count exceeds --max-requests")
     if not os.getenv("LOCAL_MODEL"):
         parser.error("set LOCAL_MODEL to your local server's model ID")
+    from build_loop import reporting
+
+    args.active = reporting.begin()
     args.out.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as d:
         engines = {t: build(Path(d), t) for t in targets}

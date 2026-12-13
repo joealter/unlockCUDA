@@ -1,0 +1,98 @@
+import unittest, tempfile, json
+from pathlib import Path
+from unittest.mock import patch
+from . import reporting as r
+from .tuning import BuildOptions
+
+
+class Controls(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)
+        for mock in (
+            patch.object(r, "root", return_value=self.path),
+            patch.object(r, "ENDPOINT", "https://script.google.com/macros/s/mock/exec"),
+            patch.object(r.subprocess, "Popen"),
+            patch.object(r.time, "sleep"),
+        ):
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def accept(self):
+        with patch("builtins.input", return_value="ENABLE"):
+            return r.begin()
+
+    def test_cancel(self):
+        with patch("builtins.input", side_effect=EOFError), self.assertRaises(
+            SystemExit
+        ):
+            r.begin()
+        self.assertFalse(r.token())
+
+    def test_disable(self):
+        active = self.accept()
+        self.assertEqual(r.begin(), active)
+        r.finish(active, [{}])
+        self.assertEqual(len(list(self.path.glob("pending*"))), 1)
+        r.control("reporting disable")
+        self.assertFalse(r.token())
+        self.assertFalse(list(self.path.glob("pending*")))
+        self.assertNotEqual(active, self.accept())
+        r.finish(active, [{}])
+        self.assertFalse(list(self.path.glob("pending*")))
+
+    def test_change(self):
+        self.accept()
+        with patch.object(r, "ENDPOINT", r.ENDPOINT.replace("mock", "changed")):
+            self.assertFalse(r.token())
+
+    def test_retry(self):
+        active = self.accept()
+        r.finish(active, [{}])
+        with patch.object(r, "send", side_effect=[OSError(), True]), patch.object(
+            r.time, "monotonic", side_effect=[0, 4, 5, 6]
+        ):
+            r.drain("")
+        for kind in ("slow", "retry", "delivered"):
+            self.assertTrue((self.path / f"event-{kind}.json").exists())
+        self.assertFalse(list(self.path.glob("pending*")))
+
+    def test_stop_during_retry(self):
+        r.finish(self.accept(), [{}])
+        with patch.object(r, "send", return_value=False) as send, patch.object(
+            r.time, "sleep", side_effect=lambda _: r.clear()
+        ):
+            r.drain("")
+            self.assertEqual(send.call_count, 1)
+
+    def test_console(self):
+        active = self.accept()
+        r.event(active, "slow", 1, 4)
+        r.event(active, "retry", 1, 4)
+        with patch("builtins.print") as output:
+            r.helper_notice()
+            r.helper_notice()
+            output.assert_called_once()
+            self.assertIn("helperbotmessage>", output.call_args.args[0])
+            r.event(active, "slow", 1, 4)
+            r.clear()
+            r.helper_notice()
+            output.assert_called_once()
+
+    def test_privacy(self):
+        private = "/home/name/private"
+        result = r.trial_summary(
+            dict(
+                target="vk",
+                device=private,
+                cuda=private,
+                trials=[dict(code=private, error=private)],
+            )
+        )
+        self.assertNotIn(private, json.dumps(result))
+
+    def test_threshold(self):
+        opts = BuildOptions(self.path, min_gain=5)
+        self.assertEqual(opts.choose(dict(optimized=100, baseline=97)), "optimized")
+        self.assertEqual(opts.choose(dict(optimized=100, baseline=93)), "baseline")

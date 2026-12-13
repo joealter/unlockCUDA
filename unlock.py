@@ -93,6 +93,8 @@ def compile_kernel(path, target):
 def tune(args):
     src = args.source.read_text()
     parse(src)
+    from build_loop import reporting
+    active = reporting.begin()
     folder = args.out.resolve()
     folder.mkdir(parents=True)
     target = args.target
@@ -142,6 +144,8 @@ def tune(args):
                 print(i, exc, flush=True)
             state["trials"].append(trial)
             (folder / "report.json").write_text(json.dumps(state, indent=2))
+    if active:
+        reporting.finish(active,[reporting.trial_summary(state)])
     if "winner" not in state:
         raise SystemExit("No passing candidate")
     print("Winner", state["winner"], state["device"])

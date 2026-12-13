@@ -118,6 +118,10 @@ python3 -S validation/check.py vk    # Vulkan only
 
 </details>
 
+## Build controls and reporting
+
+Use [BuildOptions](build_loop/README.md) or pass `--min-gain 5` to require a 5% reduction in median time before switching kernels. At the `ucc>` prompt, use `reporting status`, `reporting enable` or `reporting disable`. This preview has no receiver configured. Configured builds ask for acceptance or cancellation before the first optimization. Disabling clears pending reports and saved acceptance. The console shows delayed delivery notices outside the build loop.
+
 ## How the build learns from your GPU
 
 The optional PTX build loop asks a practical question. Which correct translation runs fastest on this GPU at this workload size? Because the compiler can generate several versions of the same kernel, it can test that choice locally. No model or API key is needed.
