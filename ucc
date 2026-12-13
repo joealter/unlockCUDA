@@ -189,13 +189,23 @@ ext = a.o.suffix
 if ext not in (".comp", ".spv", ".cl", ".cpp"):
     p.error("choose .cpp, .cl, .comp or .spv")
 src = a.source.read_text()
-if a.elementwise:
-    src = elementwise(src)
-code = (
-    parallel(src, a.width)
-    if ext == ".cpp"
-    else lower(src, "cl" if ext == ".cl" else "vk", a.width, workgroup=a.workgroup)
-)
+if a.source.suffix == ".ptx":
+    from ptx import compile_ptx
+
+    if a.elementwise or a.workgroup:
+        p.error("CUDA source options cannot be combined with PTX")
+    try:
+        code = compile_ptx(src, {".cpp": "cpu", ".cl": "cl"}.get(ext, "vk"), a.width)
+    except ValueError as error:
+        p.error(str(error))
+else:
+    if a.elementwise:
+        src = elementwise(src)
+    code = (
+        parallel(src, a.width)
+        if ext == ".cpp"
+        else lower(src, "cl" if ext == ".cl" else "vk", a.width, workgroup=a.workgroup)
+    )
 if ext == ".spv":
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "kernel.comp"

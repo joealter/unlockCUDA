@@ -2,6 +2,8 @@
 
 **Free the world's GPU code.**
 
+**Experimental branch** · [Compile a restricted PTX kernel](experimental/ptx/README.md) to C++17, OpenCL C or Vulkan without the original CUDA source. Includes local validation and an optional NVIDIA driver comparison.
+
 *Vibe coded in Astra by Joe Alter.*
 
 What if you could take a CUDA kernel you wrote fifteen years ago, run it on the CPU in your laptop, and then try it on another vendor's GPU without rewriting it twice?
