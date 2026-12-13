@@ -16,15 +16,37 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vk-only", action="store_true")
     parser.add_argument("--opencl", action="store_true")
+    parser.add_argument(
+        "--baseline", action="store_true", help="Use original 12-barrier translation"
+    )
+    parser.add_argument(
+        "--large", action="store_true", help="Also test 1,048,576 elements"
+    )
+    parser.add_argument(
+        "--subgroup",
+        action="store_true",
+        help="Try Vulkan 1.1 compute shuffle for blocksum",
+    )
     parser.add_argument("--report", type=Path)
     parser.add_argument(
         "--rounds", type=int, default=1, help="Full repetitions (1 to 1000)"
     )
     args = parser.parse_args()
+    if args.baseline and args.subgroup:
+        parser.error("Choose either baseline or subgroup")
     if not 1 <= args.rounds <= 1000:
         parser.error("--rounds must be between 1 and 1000")
     if args.report and args.report.exists():
         parser.error("Choose a new report filename")
+    sizes = (65536, 262144, 1048576) if args.large else (65536, 262144)
+    flags = ["--ptx-baseline"] if args.baseline else []
+    variant = "baseline" if args.baseline else "optimized"
+    print(
+        "PTX translation",
+        variant,
+        "Vulkan subgroup requested" if args.subgroup else "",
+        flush=True,
+    )
     rows = []
     with tempfile.TemporaryDirectory() as directory:
         folder = Path(directory)
@@ -56,14 +78,45 @@ def main():
                 src = folder / (name + ".ptx")
                 src.write_text(text)
                 comp = src.with_suffix(".comp")
-                command([sys.executable, "-S", ROOT / "ucc.pyz", src, "-o", comp])
-                shader = compile_kernel(comp, "vk")
+                command(
+                    [sys.executable, "-S", ROOT / "ucc.pyz", *flags, src, "-o", comp]
+                )
+                mode = "host144"
+                if args.subgroup and name == "blocksum":
+                    from ptx import subgroup_glsl
+
+                    mode = "shuffle144"
+                    comp.write_text(subgroup_glsl(comp.read_text()))
+                    shader = comp.with_suffix(".spv")
+                    command(
+                        [
+                            "glslangValidator",
+                            "-V",
+                            "--target-env",
+                            "vulkan1.1",
+                            comp,
+                            "-o",
+                            shader,
+                        ]
+                    )
+                else:
+                    shader = compile_kernel(comp, "vk")
                 if args.opencl:
                     source = src.with_suffix(".cl")
-                    command([sys.executable, "-S", ROOT / "ucc.pyz", src, "-o", source])
-                for case in suite(k, formula, (65536, 262144)):
+                    command(
+                        [
+                            sys.executable,
+                            "-S",
+                            ROOT / "ucc.pyz",
+                            *flags,
+                            src,
+                            "-o",
+                            source,
+                        ]
+                    )
+                for case in suite(k, formula, sizes):
                     params, raw, ref = case
-                    output, log = command([exe, shader, *params, "host144"], raw)
+                    output, log = command([exe, shader, *params, mode], raw)
                     got = array("f", output)
                     if got[:-64] != ref[:-64] or got[-64:].tobytes() != raw[-256:]:
                         raise ValueError(name + " Vulkan reference or guard mismatch")
@@ -71,7 +124,7 @@ def main():
                         (
                             s
                             for s in log.splitlines()
-                            if s.startswith("Vulkan policy=host144 ")
+                            if s.startswith(f"Vulkan policy={mode} ")
                         ),
                         None,
                     )
@@ -80,10 +133,12 @@ def main():
                     fields = dict(x.split("=", 1) for x in line.split()[1:])
                     device, host = log.splitlines()[-1].rsplit("\t", 1)
                     row = dict(
+                        translation=variant,
                         kernel=name,
                         n=int(params[0]),
                         batch=16,
                         vulkan=dict(
+                            mode=mode,
                             device=device,
                             dispatches=144,
                             host_mean_us=float(host),
@@ -136,8 +191,9 @@ def main():
                                     100 * cu["host_mean_us"] / t
                                 )
                     rows.append(row)
-    for i in range(4):
-        group = rows[i::4]
+    stride = 2 * len(sizes)
+    for i in range(stride):
+        group = rows[i::stride]
         first = group[0]
         print(
             "PASS",

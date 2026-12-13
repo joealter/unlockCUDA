@@ -16,7 +16,7 @@ def literal(token):
     raise ValueError("expected finite binary32 immediate or float register")
 
 
-def lift(text):
+def lift(text, *, alternate=False):
     """Track index and pointer provenance symbolically. Only emit float temporaries."""
     clean = re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
     header = re.fullmatch(
@@ -47,6 +47,7 @@ def lift(text):
     target = None
     returned = stored = False
     shared = None
+    tile_index = 0
     phase = "empty"
     steps = 0
 
@@ -84,7 +85,7 @@ def lift(text):
         out.append(f"float {temp} = {expr};")
 
     def instruction(line):
-        nonlocal returned, stored, target, shared, phase
+        nonlocal returned, stored, target, shared, phase, tile_index
         if stored and not returned and shared and line == "ret":
             returned = True
             return
@@ -96,7 +97,12 @@ def lift(text):
             if phase not in ("written", "read"):
                 raise ValueError("misplaced barrier")
             phase = "ready" if phase == "written" else "empty"
-            out.append("__syncthreads();")
+            # The following stage writes a different tile. Its producer
+            # barrier also protects the previous tile before reuse.
+            if alternate and phase == "empty":
+                tile_index ^= 1
+            else:
+                out.append("__syncthreads();")
             return
         if returned:
             raise ValueError("instruction after return")
@@ -178,15 +184,16 @@ def lift(text):
             if not re.fullmatch(r"\[%\w+\]", token):
                 raise ValueError("expected shared address")
             mask = value(token[1:-1], "slot")
+            scratch = "scratchB" if tile_index else "scratch"
             if store:
                 if mask or phase != "empty":
                     raise ValueError("unsafe shared store")
-                out.append(f"scratch[lane] = {operand(arg)};")
+                out.append(f"{scratch}[lane] = {operand(arg)};")
                 phase = "written"
             else:
                 if phase != "ready":
                     raise ValueError("shared load needs barrier")
-                emit(dst, f"scratch[lane ^ {mask}]")
+                emit(dst, f"{scratch}[lane ^ {mask}]")
                 phase = "read"
         elif op == "setp.lt.f32":
             x, y = map(operand, a)
@@ -310,8 +317,9 @@ def lift(text):
         raise ValueError("missing guarded store or labeled return")
     inputs = ", ".join(f"const float *src{i}" for i in range(count))
     if shared:
+        extra = "__shared__ float scratchB[64];" if alternate else ""
         return f"""__global__ void ptx_kernel({inputs}, float *dst, int n) {{
-    __shared__ float scratch[64];
+    __shared__ float scratch[64];{extra}
     int lane = threadIdx.x;
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     """ + "\n    ".join(out) + "\n}\n"
@@ -321,14 +329,45 @@ def lift(text):
         """ + "\n        ".join(out) + "\n    }\n}\n"
 
 
-def compile_ptx(text, target, width):
-    src = lift(text)
+def compile_ptx(text, target, width, *, optimize=True):
+    src = lift(text, alternate=optimize)
     group = "__shared__" in src
     if group and (target == "cpu" or width != 64):
         raise ValueError("PTX shared storage requires a 64-lane GPU backend")
     if target == "cpu":
         return "#include <cmath>\n" + parallel(src, width).replace("fma(", "std::fma(")
-    code = lower(src, target, width, workgroup=group)
+    code = lower(src, target, width, workgroup=group, local_only=group and optimize)
     if target == "vk":
         return re.sub(r"\bfloat (v\d+) =", r"precise float \1 =", code)
     return "#pragma OPENCL FP_CONTRACT OFF\n" + code
+
+def subgroup_glsl(code):
+    """Specialize validated 64-lane exchanges for Vulkan 1.1 compute."""
+    # Vulkan need not assign consecutive local IDs to a subgroup. Give
+    # each invocation a logical PTX lane based on its subgroup coordinates
+    # only if all subgroups are full. Otherwise retain local IDs and tiles.
+    code = code.replace("#version 450", """#version 450
+#extension GL_KHR_shader_subgroup_shuffle : require""")
+    code = code.replace("int lane = int(gl_LocalInvocationID.x);", """bool fullGroups = gl_NumSubgroups * gl_SubgroupSize == 64u;
+    int lane = fullGroups ? int(gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID)
+                          : int(gl_LocalInvocationID.x);""")
+    code = code.replace("int(gl_GlobalInvocationID.x)", "int(gl_WorkGroupID.x) * 64 + lane")
+    def exchange(m):
+        tile, value, dst, mask = m.groups()
+        return f"""precise float {dst};
+    if (fullGroups && gl_SubgroupSize > {mask}u) {{
+        {dst} = subgroupShuffleXor({value}, {mask}u);
+    }} else {{
+        {tile}[lane] = {value};
+        barrier();
+        {dst} = {tile}[lane ^ {mask}];
+        barrier();
+    }}"""
+    # A skipped tile exchange cannot protect the previous tile, so keep
+    # both barriers in each cross-subgroup exchange.
+    pattern = (r"(scratchB?)\[lane\] = (v\d+);\s*barrier\(\);\s*"
+               r"precise float (v\d+) = \1\[lane \^ (\d+)\];")
+    result, count = re.subn(pattern, exchange, code)
+    if not count or count != code.count("barrier();"):
+        raise ValueError("unsupported subgroup exchange sequence")
+    return result

@@ -182,7 +182,10 @@ p.add_argument(
 p.add_argument(
     "--workgroup", action="store_true", help="experimental 64-lane shared float kernels"
 )
+p.add_argument("--ptx-baseline", action="store_true", help="Keep conservative shared-memory synchronization")
 a = p.parse_args()
+if a.ptx_baseline and a.source.suffix != ".ptx":
+    p.error("--ptx-baseline requires PTX")
 if a.workgroup and (a.width != 64 or a.elementwise or a.o.suffix == ".cpp"):
     p.error("--workgroup requires width 64, GPU output and no --elementwise")
 ext = a.o.suffix
@@ -195,7 +198,7 @@ if a.source.suffix == ".ptx":
     if a.elementwise or a.workgroup:
         p.error("CUDA source options cannot be combined with PTX")
     try:
-        code = compile_ptx(src, {".cpp": "cpu", ".cl": "cl"}.get(ext, "vk"), a.width)
+        code = compile_ptx(src, {".cpp": "cpu", ".cl": "cl"}.get(ext, "vk"), a.width, optimize=not a.ptx_baseline)
     except ValueError as error:
         p.error(str(error))
 else:

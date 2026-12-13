@@ -86,7 +86,17 @@ def rejection_tests():
         except ValueError:
             continue
         raise AssertionError("bad shared target")
-    print("PASS 21 rejection cases")
+    for t in ("vk", "cl"):
+        old = compile_ptx(BLOCK, t, 64, optimize=False)
+        new = compile_ptx(BLOCK, t, 64)
+        fence = "memoryBarrierBuffer" if t == "vk" else "CLK_GLOBAL_MEM_FENCE"
+        assert old.count("barrier(") == 12 and fence in old
+        assert new.count("barrier(") == 6 and fence not in new
+        for tile in ("scratch", "scratchB"):
+            assert new.count(tile + "[lane] =") == 3
+            assert new.count(tile + "[lane ^") == 3
+        assert compile_ptx(ENERGY, t, 64) == compile_ptx(ENERGY, t, 64, optimize=False)
+    print("PASS 21 rejection cases and shared-memory code checks")
 
 
 def suite(k, formula, lengths=LENGTHS):

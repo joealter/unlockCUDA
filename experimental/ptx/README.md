@@ -57,6 +57,32 @@ Shared-memory input requires width 64 on OpenCL or Vulkan. The harness skips tha
 This separate diagnostic verifies the same two [pinned sources](../fluids/README.md), compiles the upstream function in a temporary folder with NVCC, and prints its signature, coordinate use, opcode counts and first frontend blocker. Substitute --samples with a local checkout path for offline use. It runs no GPU kernel. The original two in-place complex buffers, extra scalar arguments and two-dimensional grid exceed this frontend's ABI. The earlier specialized fluid shader results do not count as PTX translation.
 
 
+## Timing correction
+
+Our reporting was too granular and skewed the PTX comparison. In particular,
+the diagnostic run recorded an event for every OpenCL command and waited
+after every 16 dispatches. Earlier Vulkan and CUDA GPU timestamps measured
+different intervals from the time a caller waits. The earlier 133.6% Vulkan
+figure for energy at 65,536 elements describes a device timing ratio only.
+In the matched host run Vulkan reached 80.8% of CUDA throughput for that case.
+
+The RTX 4080 SUPER passed all four cases over 25 rounds. The table shows
+host microseconds per dispatch. The first column of times uses the older
+[diagnostic run](https://github.com/joealter/unlockCUDA/commit/d45b2c349af3f3fb25a714103e0bf2f337336a66).
+The last three use [one timer around 144 dispatches on each backend](https://github.com/joealter/unlockCUDA/commit/5d1a754d21fc700d39abfe6c12f184ee41d6c231).
+
+| Kernel and elements | Earlier OpenCL | OpenCL | Vulkan | CUDA |
+|---|---:|---:|---:|---:|
+| Energy 65,536 | 17.50 | 5.89 | 2.01 | 1.63 |
+| Energy 262,144 | 18.56 | 7.05 | 3.56 | 3.24 |
+| Blocksum 65,536 | 17.56 | 6.11 | 2.69 | 1.88 |
+| Blocksum 262,144 | 18.50 | 7.56 | 7.81 | 3.48 |
+
+Profiling, synchronization frequency and aggregation changed together.
+We cannot assign the difference to profiling alone. These measurements
+predate the shared-memory and OpenCL argument optimizations below.
+The separate fluidsGL projection test uses a different kernel and protocol.
+
 ## PTX throughput benchmark
 
     bash experimental/fluids/profile-wsl.sh --ptx
@@ -95,3 +121,31 @@ median and range of per-round host means in microseconds per dispatch.
 Percentages are the median of paired CUDA time divided by backend time
 times 100. These measure host-observed throughput including the final
 wait. Setup and validation between rounds interrupt continuous GPU load.
+
+### Compare synchronization strategies
+
+Run each command from the same checkout and keep GPU load comparable.
+Each command uses the same CUDA graph and prebound OpenCL kernel arguments.
+The large cases need about 192 MiB for the largest set of device buffers,
+plus runtime, staging and host memory.
+
+    bash experimental/fluids/profile-wsl.sh --ptx --opencl --large --rounds 5 --baseline --report "baseline-$(date +%s).json"
+    bash experimental/fluids/profile-wsl.sh --ptx --opencl --large --rounds 5 --report "tiles-$(date +%s).json"
+    bash experimental/fluids/profile-wsl.sh --ptx --opencl --large --rounds 5 --subgroup --report "shuffle-$(date +%s).json"
+
+- The baseline uses the original 12 barriers for blocksum. For standalone
+  translation use the equivalent `ucc.pyz --ptx-baseline` option.
+- Default PTX translation alternates two 256-byte shared tiles. Each stage
+  writes a fresh tile and synchronizes before reading it. The next stage's
+  barrier ensures reads finish before a tile is reused. The six exchanges
+  retain their original addition order. Only validated PTX with disjoint
+  global inputs and output uses the narrower local fences.
+- The experimental benchmark option `--subgroup` requires Vulkan 1.1
+  compute shuffle support. It changes only Vulkan blocksum. Full subgroups
+  use logical lane IDs and XOR shuffles for peers in the same subgroup.
+  Cross-subgroup exchanges and partially populated groups use shared
+  memory with both barriers. Omit this flag on unsupported devices.
+- The optional `--large` adds 1,048,576 elements to both workloads.
+  Energy is a control. Its generated arithmetic stays the same in all
+  three modes. OpenCL argument binding occurs before the warmup in all
+  modes, so use a fresh baseline when comparing translation changes.

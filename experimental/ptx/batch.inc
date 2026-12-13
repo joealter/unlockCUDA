@@ -7,12 +7,18 @@ for (auto &slot : buffers) {
                         bytes, data, &err);
   CHECK(err);
 }
-CHECK(clSetKernelArg(kernel, 1, sizeof n, &n));
+// Bind one immutable kernel per slot before the warmup.
+cl_kernel bound[batch];
+for (int i = 0; i < batch; ++i) {
+  bound[i] = i ? clCreateKernel(prog, "execute", &err) : kernel;
+  CHECK(err);
+  CHECK(clSetKernelArg(bound[i], 0, sizeof(cl_mem), &buffers[i]));
+  CHECK(clSetKernelArg(bound[i], 1, sizeof n, &n));
+}
 size_t local = w, global = (n + w - 1) / w * w;
 auto enqueueBatch = [&]() {
-  for (auto slot : buffers) {
-    CHECK(clSetKernelArg(kernel, 0, sizeof slot, &slot));
-    CHECK(clEnqueueNDRangeKernel(q, kernel, 1, nullptr, &global, &local, 0,
+  for (auto entry : bound) {
+    CHECK(clEnqueueNDRangeKernel(q, entry, 1, nullptr, &global, &local, 0,
                                  nullptr, nullptr));
   }
 };
@@ -30,6 +36,7 @@ for (int i = 0; i < batch; ++i) {
     cerr << "OpenCL batch mismatch at slot " << i;
     exit(6);
   }
+  if (i) CHECK(clReleaseKernel(bound[i]));
   CHECK(clReleaseMemObject(buffers[i]));
 }
 cerr << "OpenCLHost144\t" << name << "\t" << driver << "\t"

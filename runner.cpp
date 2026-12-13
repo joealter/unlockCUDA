@@ -23,7 +23,7 @@ int main(int argc, char **argv) {
   if (argc == 6) {
     vkMode = argv[5];
     if (vkMode != "first" && vkMode != "local" && vkMode != "batch16" &&
-        vkMode != "host144")
+        vkMode != "host144" && vkMode != "shuffle144")
       return 2;
   } else
 #endif

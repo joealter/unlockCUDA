@@ -14,6 +14,10 @@ static string vkMode;
 // constant.
 void execute(float *data, size_t bytes, int n, int w, const string &code) {
   VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+  const bool shuffle = vkMode == "shuffle144";
+  VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+  app.apiVersion = VK_API_VERSION_1_1;
+  if (shuffle) ic.pApplicationInfo = &app;
   VkInstance instance;
   VK(vkCreateInstance(&ic, nullptr, &instance));
   uint32_t count = 0;
@@ -23,6 +27,18 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   auto gpu = devices.at(getenv("UC_DEVICE") ? atoi(getenv("UC_DEVICE")) : 0);
   VkPhysicalDeviceProperties props;
   vkGetPhysicalDeviceProperties(gpu, &props);
+  if (shuffle) {
+    VkPhysicalDeviceSubgroupProperties sg{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
+    VkPhysicalDeviceProperties2 p{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    p.pNext = &sg;
+    vkGetPhysicalDeviceProperties2(gpu, &p);
+    if (props.apiVersion < VK_API_VERSION_1_1 ||
+        !(sg.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) ||
+        !(sg.supportedOperations & VK_SUBGROUP_FEATURE_SHUFFLE_BIT)) {
+      cerr << "Vulkan compute shuffle unavailable. Retry without --subgroup.";
+      exit(11);
+    }
+  }
   vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, nullptr);
   vector<VkQueueFamilyProperties> families(count);
   vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, families.data());
@@ -46,9 +62,9 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   vkGetDeviceQueue(dev, family, 0, &q);
   VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
   const size_t single = bytes;
-  const bool hostOnly = vkMode == "host144";
+  const bool hostOnly = shuffle || vkMode == "host144";
   const uint32_t batch = (hostOnly || vkMode == "batch16") ? 16 : 1;
-  if (batch > 1 && (bytes > 8 * 1024 * 1024 || n < 65536 ||
+  if (batch > 1 && (bytes > (hostOnly ? 16u : 8u) * 1024 * 1024 || n < 65536 ||
                     bytes % props.limits.minStorageBufferOffsetAlignment))
     exit(9);
   bytes *= batch;
