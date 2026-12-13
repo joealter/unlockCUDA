@@ -25,9 +25,9 @@ of build options.
   optimization reports. In-flight and delivered reports cannot be recalled.
   The next configured optimization requires a fresh decision.
 
-With a receiver configured, the first optimization on this OS account asks
+With a receiver configured, the first optimization of each version on this OS account asks
 for ENABLE or cancellation before running. No response cancels. A changed
-notice or endpoint requires fresh acceptance. Ordinary translation, sweep
+notice or endpoint also requires fresh acceptance. Before asking, the client discards the previous queue and delivery history. Ordinary translation, sweep
 benchmarks and validation remain independent. The separate community test
 has its own reset consent command.
 

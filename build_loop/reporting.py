@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib import request
 from urllib.error import HTTPError, URLError
 
+VERSION = "0.3.0"
 ENDPOINT = ""
 COMMANDS = ("reporting status", "reporting enable", "reporting disable")
 
@@ -14,7 +15,8 @@ def root():
 
 
 def notice():
-    return f"""Enable optimization reporting and continue, or cancel this optimization.
+    return f"""Unlock CUDA {VERSION} — acceptance applies to this version only.
+Enable optimization reporting and continue, or cancel this optimization.
 Each run sends Unlock CUDA version, GPU/driver label, backend, workload category,
 size, strategy, validation outcome and timings to {ENDPOINT} for performance tuning.
 Reports also include rolling counts and average latency for up to 64 recent
@@ -150,6 +152,8 @@ def enable():
     active = token()
     if active:
         return active
+    # Revoke previous workers and discard old queued data before asking.
+    clear()
     print(notice())
     try:
         answer = input("Type ENABLE to continue or press Enter to cancel: ")
@@ -158,7 +162,6 @@ def enable():
     if answer.strip() != "ENABLE":
         return None
     root().mkdir(parents=True, exist_ok=True, mode=0o700)
-    clear()
     active = digest() + "-" + secrets.token_hex(16)
     with tempfile.NamedTemporaryFile("w", dir=root(), delete=False) as f:
         f.write(active)
@@ -231,7 +234,7 @@ def finish(active, rows):
         if token() != active:
             return
         uid = secrets.token_hex(16)
-        payload = dict(version="0.3.0", id=uid, results=rows)
+        payload = dict(version=VERSION, id=uid, results=rows)
         recent = summary(active)
         if recent:
             payload["delivery"] = recent

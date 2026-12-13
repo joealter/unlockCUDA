@@ -12,7 +12,7 @@ function validReport(p) {
     const n=d.delivered+d.network+d.server+d.timeout+d.unconfirmed;
     if (n < 1 || n > 64 || d.retries > n || d.slow > n) return false;
   } else if (!exact(p, "id results version")) return false;
-  return p.version === "0.3.0" &&
+  return typeof p.version === "string" && /^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$/.test(p.version) &&
     typeof p.id === "string" && /^[a-f0-9]{32}$/.test(p.id) &&
     Array.isArray(p.results) && p.results.length > 0 && p.results.length <= 64 &&
     p.results.every(r =>

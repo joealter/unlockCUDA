@@ -42,6 +42,30 @@ class Controls(unittest.TestCase):
         r.finish(active, [{}])
         self.assertFalse(list(self.path.glob("pending*")))
 
+    def test_upgrade(self):
+        old = self.accept()
+        r.finish(old, [{}])
+        r.record(old, "network", 1, 0.1)
+        with patch.object(r, "VERSION", "0.3.1"), patch.object(r, "send") as send:
+            self.assertIsNone(r.token())
+            r.drain("")
+            send.assert_not_called()
+            with patch("builtins.input", return_value=""), self.assertRaises(
+                SystemExit
+            ):
+                r.begin()
+            self.assertFalse(list(self.path.iterdir()))
+            new = self.accept()
+            self.assertNotEqual(new, old)
+            with patch("builtins.input", side_effect=AssertionError):
+                self.assertEqual(r.begin(), new)
+            r.finish(old, [{}])
+            r.finish(new, [{}])
+            files = list(self.path.glob("pending*"))
+            self.assertEqual(len(files), 1)
+            self.assertEqual(json.loads(files[0].read_text())["version"], "0.3.1")
+        self.assertIsNone(r.token())
+
     def test_change(self):
         self.accept()
         with patch.object(r, "ENDPOINT", r.ENDPOINT.replace("mock", "changed")):

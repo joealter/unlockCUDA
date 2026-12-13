@@ -2,6 +2,7 @@ import argparse, json, math, os, random, subprocess, sys
 from pathlib import Path
 from array import array
 from translate import parse, lower
+from build_loop import reporting
 
 ROOT = Path(__file__).resolve().parent
 
@@ -93,7 +94,6 @@ def compile_kernel(path, target):
 def tune(args):
     src = args.source.read_text()
     parse(src)
-    from build_loop import reporting
     active = reporting.begin()
     folder = args.out.resolve()
     folder.mkdir(parents=True)
@@ -101,7 +101,7 @@ def tune(args):
     ext = "cl" if target == "cl" else "comp"
     exe = build(folder, target)
     state = dict(
-        version="0.3.0",
+        version=reporting.VERSION,
         cuda=src,
         target=target,
         trials=[],
@@ -159,7 +159,7 @@ def main():
     p.add_argument("--widths", type=int, nargs="+", choices=[32, 64, 128], default=[64])
     p.add_argument("--agent", type=Path)
     p.add_argument("--rounds", type=int, default=2)
-    p.add_argument("--version", action="version", version="Unlock CUDA 0.3.0")
+    p.add_argument("--version", action="version", version=f"Unlock CUDA {reporting.VERSION}")
     tune(p.parse_args())
 
 
