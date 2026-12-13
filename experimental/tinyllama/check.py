@@ -66,7 +66,7 @@ def sum_rows(rows):
     return array('f',(x for row in rows for x in row))
 
 
-def hybrid(run, operation, folder, prompt, steps):
+def hybrid(run, operation, folder, prompt, steps, client):
     import decoder
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -82,7 +82,7 @@ def hybrid(run, operation, folder, prompt, steps):
     generated = []
     def predict(prefix):
         print(f'Step {len(generated)+1}/{steps}',flush=True)
-        return decoder.compare(model,torch.tensor([prefix]),run,operation,torch)
+        return decoder.compare(model,torch.tensor([prefix]),run,operation,torch,client)
     with torch.inference_mode():
         for token in decoder.generate(ids[0].tolist(),steps,tokenizer.eos_token_id,predict):
             generated.append(token)
@@ -95,29 +95,37 @@ def main():
     models = parser.add_mutually_exclusive_group()
     models.add_argument('--model',type=Path)
     models.add_argument('--fetch-model',action='store_true',help='cache TinyLlama weights and tokenizer from Hugging Face')
+    parser.add_argument('--resident',action='store_true')
     parser.add_argument('--tokens',type=int,default=4)
     parser.add_argument('--prompt',default='The capital of France is')
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory() as d:
+    from contextlib import ExitStack
+    import ops
+    with tempfile.TemporaryDirectory() as d, ExitStack() as stack:
         tmp = Path(d)
-        runner = os.getenv('UCC_VK_RUNNER')
-        if not runner:
-            sys.path.insert(0,str(HERE.parents[1]))
-            import unlock
-            runner = unlock.build(tmp,'vk')
-        shader = tmp/'rms.spv'
-        subprocess.run(['glslangValidator','-V',HERE/'rms.comp','-o',shader],check=True)
-        def run(x,w):
-            return dispatch(runner,shader,x,w)
+        client = None
+        if args.resident:
+            import resident
+            client = stack.enter_context(resident.session(tmp))
+            run, operation = client.norm, client.operation
+        else:
+            runner = os.getenv('UCC_VK_RUNNER')
+            if not runner:
+                sys.path.insert(0,str(HERE.parents[1]))
+                import unlock
+                runner = unlock.build(tmp,'vk')
+            shader = tmp/'rms.spv'
+            subprocess.run(['glslangValidator','-V',HERE/'rms.comp','-o',shader],check=True)
+            def run(x,w):
+                return dispatch(runner,shader,x,w)
+            shaders = {}
+            def operation(name,a,b,width):
+                if name not in shaders:
+                    shaders[name] = tmp/(name+'.spv')
+                    subprocess.run(['glslangValidator','-V',HERE/(name+'.comp'),
+                                    '-o',shaders[name]],check=True)
+                return execute(runner,shaders[name],a,b,width)
         fixtures(run)
-        import ops
-        shaders = {}
-        def operation(name,a,b,width):
-            if name not in shaders:
-                shaders[name] = tmp/(name+'.spv')
-                subprocess.run(['glslangValidator','-V',HERE/(name+'.comp'),
-                                '-o',shaders[name]],check=True)
-            return execute(runner,shaders[name],a,b,width)
         ops.test(operation)
         if args.fetch_model:
             from huggingface_hub import snapshot_download
@@ -126,7 +134,7 @@ def main():
                 allow_patterns=['*.json','*.safetensors','tokenizer.model'])
             print('Model snapshot',Path(args.model).name)
         if args.model:
-            hybrid(run,operation,args.model,args.prompt,args.tokens)
+            hybrid(run,operation,args.model,args.prompt,args.tokens,client)
 
 
 if __name__=='__main__':

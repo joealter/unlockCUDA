@@ -2,7 +2,9 @@
 from array import array
 
 
-def decoder_layer(layer, x, norm, operation, tensor):
+def decoder_layer(layer, x, norm, operation, tensor, linear=None):
+    if linear is None:
+        linear = lambda module,x: module(x)
     if len(x.shape)!=3 or x.shape[0]!=1 or not 1<=x.shape[1]<=32 or x.shape[2]!=2048:
         raise ValueError('need a single prompt of 1 to 32 tokens')
     def flat(v):
@@ -12,22 +14,23 @@ def decoder_layer(layer, x, norm, operation, tensor):
 
     h = normalize(x,layer.input_layernorm)
     attn = layer.self_attn
-    q,k,v = (flat(proj(h)) for proj in (attn.q_proj,attn.k_proj,attn.v_proj))
+    q,k,v = (flat(linear(proj,h)) for proj in (attn.q_proj,attn.k_proj,attn.v_proj))
     if len(q)!=x.shape[1]*2048 or len(k)!=len(q)//8 or len(v)!=len(k):
         raise ValueError('unexpected projection layout')
     kv = array('f',k+v)+array('f',[0])*(len(q)-len(k)-len(v))
     out = tensor(operation('attention',q,kv,64)).reshape(x.shape)
-    residual = x + attn.o_proj(out)
+    residual = x + linear(attn.o_proj,out)
     h = normalize(residual,layer.post_attention_layernorm)
     mlp = layer.mlp
-    gate,up = mlp.gate_proj(h),mlp.up_proj(h)
+    gate,up = linear(mlp.gate_proj,h),linear(mlp.up_proj,h)
     if gate.shape!=up.shape or gate.shape[-1]!=5632:
         raise ValueError('unexpected FFN width')
     mixed = tensor(operation('swiglu',flat(gate),flat(up),256)).reshape(gate.shape)
-    return residual + mlp.down_proj(mixed)
+    return residual + linear(mlp.down_proj,mixed)
 
 
-def compare(model, ids, norm, operation, torch):
+def compare(model, ids, norm, operation, torch, client=None):
+    before = client.calls if client else 0
     layers = model.model.layers
     if len(layers)!=22:
         raise ValueError('expected 22 decoder layers')
@@ -63,7 +66,8 @@ def compare(model, ids, norm, operation, torch):
         if layer is not original:
             raise RuntimeError('unexpected CPU layer order')
         state = decoder_layer(layer,state,rms,op,
-                              lambda a: torch.tensor(list(a),dtype=torch.float32))
+                              lambda a: torch.tensor(list(a),dtype=torch.float32),
+                              client.linear if client else None)
         error = float((state-reference).abs().max())
         worst = max(worst,error)
         try:
@@ -74,11 +78,15 @@ def compare(model, ids, norm, operation, torch):
             print(f'Layer {i+1}/22 max difference {error:.3g}',flush=True)
     if calls!=['rms','attention','rms','swiglu']*22:
         raise RuntimeError('unexpected Vulkan operation sequence')
+    if client:
+        if client.calls-before!=242 or len(client.slots)!=154:
+            raise RuntimeError('incomplete projection coverage')
+        print('154 resident matrices, 242 Vulkan calls including projections')
     actual = model.lm_head(model.model.norm(state))[0,-1].float()
     if not torch.isfinite(actual).all():
         raise ValueError('invalid logits')
     token = int(actual.argmax())
-    print(f'{len(calls)} Vulkan calls, worst layer error {worst:.3g}, '
+    print(f'{len(calls)} non-projection calls, worst layer error {worst:.3g}, '
           f'CPU/hybrid IDs {int(baseline.argmax())}/{token}, '
           f'max logit difference {float((actual-baseline).abs().max()):.3g}',flush=True)
     torch.testing.assert_close(actual,baseline,atol=0.005,rtol=0.001)

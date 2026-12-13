@@ -1,0 +1,19 @@
+#version 450
+layout(local_size_x=64) in;
+layout(set=0,binding=0,std430) buffer Data { float x[]; };
+layout(push_constant) uniform Params { uint rows; uint cols; uint channels; };
+shared float sums[64];
+void main(){
+    uint j=gl_WorkGroupID.x, t=gl_WorkGroupID.y, lane=gl_LocalInvocationID.x;
+    uint start=cols*channels;
+    float s=0.0;
+    for(uint i=lane;i<cols;i+=64u)
+        s+=x[j*cols+i]*x[start+t*cols+i];
+    sums[lane]=s;
+    barrier();
+    for(uint k=32u;k>0u;k>>=1u){
+        if(lane<k) sums[lane]+=sums[lane+k];
+        barrier();
+    }
+    if(lane==0u) x[start+rows*cols+t*channels+j]=sums[0];
+}
