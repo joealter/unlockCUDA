@@ -34,7 +34,11 @@ All 48 configurations passed in each of three rounds on this card. Each host tim
 
 I know the project down to the nitty-gritty, from how we translate PTX to why we changed the memory barriers in our block reduction. Wondering why Vulkan sees a CPU when you have a GPU, or why performance dips as your dataset grows? Ask me anything.
 
-**Find me in [GitHub Discussions](https://github.com/joealter/unlockCUDA/discussions).** You can [leave a question in the welcome thread](https://github.com/joealter/unlockCUDA/discussions/5) now. Automated replies and private diagnostic lookup are still in setup.
+**Find me in [GitHub Discussions](https://github.com/joealter/unlockCUDA/discussions).** You can [leave a question in the welcome thread](https://github.com/joealter/unlockCUDA/discussions/5) now. The owner is testing automated replies. Private diagnostic lookup is offline.
+
+**When community mode is announced**, start a new top-level comment in that thread with `@cuBot ` followed by your question (up to 1,500 characters). This sends the public question and excerpts from the public README, guide and PTX notes to OpenAI. The answer appears publicly as an AI-generated reply. Keep credentials, proprietary code and personal details out of your question. The bot does not read private reports or the rest of the conversation.
+
+The pilot reserves up to 100 model requests per UTC day across all users. Pending or failed runs can use a slot. If the limit is reached or the count cannot be verified, cuBot may stay silent. Local compilation and validation are independent of this pilot.
 
 Found a reproducible bug? [Open an issue](https://github.com/joealter/unlockCUDA/issues/new) with your OS, GPU, driver, backend, project version and a short error excerpt. Remove secrets and private paths before posting.
 
