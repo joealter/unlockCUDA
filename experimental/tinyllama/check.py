@@ -1,4 +1,4 @@
-"""TinyLlama first RMSNorm Vulkan test. Optional local-only hybrid model check."""
+"""TinyLlama first decoder layer Vulkan test. Optional local-only hybrid model check."""
 from array import array
 import argparse
 import math
@@ -60,50 +60,29 @@ def sum_rows(rows):
     return array('f',(x for row in rows for x in row))
 
 
-def hybrid(run, folder, prompt):
+def hybrid(run, operation, folder, prompt):
+    import decoder
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
     tokenizer = AutoTokenizer.from_pretrained(folder, local_files_only=True)
     model = AutoModelForCausalLM.from_pretrained(folder, local_files_only=True,
-        use_safetensors=True, torch_dtype=torch.float32).cpu().eval()
+        use_safetensors=True, attn_implementation='eager', torch_dtype=torch.float32).cpu().eval()
     cfg = model.config
     if (cfg.model_type,cfg.hidden_size,cfg.num_hidden_layers,cfg.rms_norm_eps)!=('llama',WIDTH,22,1e-5):
         raise ValueError('expected TinyLlama-1.1B-Chat-v1.0')
     ids = tokenizer(prompt,return_tensors='pt').input_ids
-    if not 1 <= ids.shape[1] <= 2048:
-        raise ValueError('use 1 to 2048 prompt tokens')
-    norm = model.model.layers[0].input_layernorm
-    calls = []
-    def replace(x):
-        y = run(x.flatten().tolist(), norm.weight.tolist())
-        result = torch.tensor(list(y),dtype=torch.float32).reshape_as(x)
-        torch.testing.assert_close(result,original(x),atol=2e-5,rtol=2e-5)
-        calls.append(True)
-        return result
-    def logits():
-        return model(input_ids=ids,use_cache=False).logits[0,-1].float()
+    if not 1 <= ids.shape[1] <= 32:
+        raise ValueError('use 1 to 32 prompt tokens')
     with torch.inference_mode():
-        baseline = logits()
-        original = norm.forward
-        norm.forward = replace
-        try:
-            actual = logits()
-        finally:
-            norm.forward = original
-        if len(calls)!=1 or not torch.isfinite(actual).all():
-            raise ValueError('missing Vulkan invocation or invalid logits')
-        token = int(actual.argmax())
-        print('CPU / hybrid top IDs',int(baseline.argmax()),token,
-              'max logit difference',float((actual-baseline).abs().max()))
-        torch.testing.assert_close(actual,baseline,atol=0.005,rtol=0.001)
-        if token != int(baseline.argmax()):
-            raise ValueError('next token mismatch')
+        token = decoder.compare(model,ids,run,operation)
         print('PASS hybrid next token',repr(tokenizer.decode([token])))
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--model',type=Path)
+    models = parser.add_mutually_exclusive_group()
+    models.add_argument('--model',type=Path)
+    models.add_argument('--fetch-model',action='store_true',help='cache TinyLlama weights and tokenizer from Hugging Face')
     parser.add_argument('--prompt',default='The capital of France is')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as d:
@@ -127,8 +106,13 @@ def main():
                                 '-o',shaders[name]],check=True)
             return execute(runner,shaders[name],a,b,width)
         ops.test(operation)
+        if args.fetch_model:
+            from huggingface_hub import snapshot_download
+            args.model = snapshot_download('TinyLlama/TinyLlama-1.1B-Chat-v1.0',
+                allow_patterns=['*.json','*.safetensors','tokenizer.model'])
+            print('Model snapshot',Path(args.model).name)
         if args.model:
-            hybrid(run,args.model,args.prompt)
+            hybrid(run,operation,args.model,args.prompt)
 
 
 if __name__=='__main__':
