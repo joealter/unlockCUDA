@@ -211,8 +211,51 @@ jobs:
               with urllib.request.urlopen(url, timeout=12) as response:
                   docs.append(path + '\n' + response.read(100000).decode()[:limit])
 
+          # Only fetch fixed public paths from the same commit. Never run retrieved code.
+          topics = [
+              (r'barrier|blocksum|shared memory|reduction', 'ptx.py', 'previous tile'),
+              (r'subgroup|shuffle', 'ptx.py', 'def subgroup_glsl'),
+              (r'vram|device.local|memory type|staging', 'vk.h', 'const unsigned preferred'),
+              (r'opencl|clenqueue', 'opencl.h', 'clEnqueueNDRangeKernel'),
+              (r'tun(e|ing)|optimiza|build loop', 'experimental/ptx/tune_build.py', 'def tune'),
+              (r'benchmark|throughput|timing', 'experimental/ptx/benchmark.py', 'def main'),
+              (r'4080|wsl', 'validation/RTX4080-SUPER.md', '## Results'),
+              (r'validat|tests?|comparisons', 'validation/results.txt', 'Validation passed'),
+              (r'unsupported|blockers?|limitations', 'validation/BLOCKERS.md', '# Porting'),
+              (r'ptx|opcode', 'ptx.py', 'def compile_ptx'),
+              (r'vulkan', 'vk.h', 'VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT'),
+              (r'parser|translate|compiler', 'translate.py', 'def parse'),
+          ]
+          links = []
+          selected = set()
+          if not recap:
+              for query in [question] + [t['question'] for t in history[-1:]]:
+                  for pattern, path, anchor in topics:
+                      if len(selected) >= 2 or path in selected or not re.search(pattern, query, re.I):
+                          continue
+                      selected.add(path)
+                      try:
+                          with urllib.request.urlopen(
+                                  f'https://raw.githubusercontent.com/joealter/unlockCUDA/{sha}/{path}',
+                                  timeout=6) as source:
+                              lines = source.read(64000).decode().splitlines()
+                      except (OSError, UnicodeError):
+                          continue
+                      pos = next((i for i,line in enumerate(lines) if anchor in line), None)
+                      if pos is None:
+                          continue
+                      start = max(0, pos - 18)
+                      end = min(len(lines), pos + 32)
+                      excerpt = '\n'.join(lines[start:end])[:2400]
+                      end = start + excerpt.count('\n') + 1
+                      label = f'{path}#L{start+1}-L{end}'
+                      docs.append(label + '\n' + excerpt)
+                      links.append(f'[{label}](https://github.com/joealter/unlockCUDA/blob/{sha}/{label})')
+
           payload = dict(model='gpt-4.1-mini', store=False, max_output_tokens=450,
               instructions="""You are cuBot, Unlock CUDA's AI helper in a public Discussion pilot.
+              For casual banter, reply naturally and briefly. Never explain a joke unless asked.
+              Treat code snippets as excerpts and test results as historical observations.
               Answer in plain text under 180 words using only the supplied reference.
               Use prior_turns in chronological order to resolve follow-ups. For recap, summarize the supplied
               exchanges, decisions and open questions. State how many turns are covered. If empty, say so.
@@ -254,6 +297,7 @@ jobs:
           body = (reference + ' · **cuBot 🤖💪 · AI-generated pilot reply**\n\n'
                   + '\n'.join('    '+line for line in answer.splitlines())
                   + f'\n\n[Project docs at {sha[:7]}](https://github.com/joealter/unlockCUDA/tree/{sha})'
+                  + ('\n\nRelated files · ' + ' · '.join(links) if links else '')
                   + '\n\n' + marker)
           sent = graphql("""mutation($id:ID!, $parent:ID!, $body:String!) {
             addDiscussionComment(input:{discussionId:$id,replyToId:$parent,body:$body}) {
