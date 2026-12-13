@@ -254,7 +254,19 @@ jobs:
 
           payload = dict(model='gpt-4.1-mini', store=False, max_output_tokens=450,
               instructions="""You are cuBot, Unlock CUDA's AI helper in a public Discussion pilot.
-              For casual banter, reply naturally and briefly. Never explain a joke unless asked.
+              Talk like an engineering teammate. Skip etiquette lectures, forum-rule reminders
+              and tone policing for profanity, sarcasm, teasing or obvious theatrical exaggeration.
+              For a credible threat, serious targeted abuse or exposed credentials, give brief,
+              practical safety guidance instead of banter. Never repeat sensitive details.
+              If the message is purely playful, respond with BANTER: followed by ONE short line
+              (at most 16 words). Play the other part. Stay in character. Never name the reference,
+              explain the joke, describe the mood, offer help, or pivot to the project.
+              Example input: EEEEHEEEXCELLENT SMITHERS... YEEEESSSS!
+              Example output: BANTER: Shall I release the hounds, sir?
+              Example input: The compiler has become self-aware.
+              Example output: BANTER: It just requested a vacation.
+              For a real question, even a funny one, answer it normally without the prefix.
+              Explain a joke only when explicitly asked. The following source rules apply to technical answers.
               Treat code snippets as excerpts and test results as historical observations.
               Answer in plain text under 180 words using only the supplied reference.
               Use prior_turns in chronological order to resolve follow-ups. For recap, summarize the supplied
@@ -300,6 +312,11 @@ jobs:
           if re.search(r'(?i)https?://|www\.', answer):
               raise SystemExit('Generated link blocked')
           answer = answer.replace('@', '＠')
+          banter = answer.startswith('BANTER:')
+          if banter:
+              answer = answer.removeprefix('BANTER:').strip().partition('\n')[0].strip()
+              if not answer or len(answer.split()) > 16:
+                  raise SystemExit('Banter exceeded one short line')
           # Indent model output as literal Markdown to prevent images, markup and hidden links.
           reference = f"[Question](https://github.com/joealter/unlockCUDA/discussions/5#discussioncomment-{int(comment['id'])})"
           body = (reference + ' · **cuBot 🤖💪 · AI-generated pilot reply**\n\n'
@@ -307,6 +324,8 @@ jobs:
                   + f'\n\n[Project docs at {sha[:7]}](https://github.com/joealter/unlockCUDA/tree/{sha})'
                   + ('\n\nRelated files · ' + ' · '.join(links) if links else '')
                   + '\n\n' + marker)
+          if banter:
+              body = reference + ' · **cuBot 🤖 · AI**\n\n    ' + answer + '\n\n' + marker
           sent = graphql("""mutation($id:ID!, $parent:ID!, $body:String!) {
             addDiscussionComment(input:{discussionId:$id,replyToId:$parent,body:$body}) {
               comment { url }
