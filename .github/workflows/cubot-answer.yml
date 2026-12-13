@@ -289,9 +289,17 @@ jobs:
               raise SystemExit('OpenAI HTTP 429: ' + reason) from None
           answer = '\n'.join(part['text'] for item in result['output'] if item['type']=='message'
                              for part in item['content'] if part['type']=='output_text').strip()
-          if (result.get('status') != 'completed' or not answer or len(answer)>3000
-                  or re.search(r'(?i)https?://|www\.|@|-----BEGIN|sk-[a-z0-9_-]{12,}', answer)):
-              raise SystemExit('No complete publishable response')
+          if result.get('status') != 'completed':
+              raise SystemExit('Model response incomplete; check output budget')
+          if not answer:
+              raise SystemExit('Model returned no answer text')
+          if len(answer) > 3000:
+              raise SystemExit('Answer exceeds character limit')
+          if re.search(r'(?i)-----BEGIN|sk-[a-z0-9_-]{12,}', answer):
+              raise SystemExit('Possible credential blocked')
+          if re.search(r'(?i)https?://|www\.', answer):
+              raise SystemExit('Generated link blocked')
+          answer = answer.replace('@', '＠')
           # Indent model output as literal Markdown to prevent images, markup and hidden links.
           reference = f"[Question](https://github.com/joealter/unlockCUDA/discussions/5#discussioncomment-{int(comment['id'])})"
           body = (reference + ' · **cuBot 🤖💪 · AI-generated pilot reply**\n\n'
