@@ -123,3 +123,9 @@ The sample suite uses independent Python arithmetic. The original examples use a
 The most useful contribution right now is a small kernel you can share, an input and the expected output. A case that fails is especially valuable. If you have physical GPU hardware, we'd also welcome a reproducible test report with your device and driver versions.
 
 [Supported versions and setup](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Report a kernel issue](https://github.com/joealter/unlockCUDA/issues/new?template=kernel.md) · [MIT license](LICENSE)
+
+## Community test preview
+
+Type `validate my gpu` in the console from a full checkout. Select `vk` or `cl`. The local test runs standard kernels, workgroups and two analytic fluid profiles. It writes a JSON report in the current directory. Device labels come from the fluid runs and are not proof of hardware acceleration. Only use UCC_VK_RUNNER with a trusted executable. It also applies to standard Vulkan validation.
+
+**No reporting service is configured.** This preview makes no automatic uploads or public posts. The report includes OS family, backend, external runner flag, recognized device and driver text, outcomes and fluid error metrics. Inspect it before sharing. A future configured community service requires affirmative acceptance before running and automatically sends subsequent community reports, including failures. The console asks again if the terms or destination change. Type `reset consent` to clear stored acceptance. This does not remove previously delivered reports. Separate offline translation and validation commands remain available.

@@ -92,6 +92,18 @@ def setup():
 
 
 def assistant(phrase):
+    if phrase == "reset consent":
+        (Path.home() / ".config" / "unlockCUDA" / "community.accepted").unlink(
+            missing_ok=True
+        )
+        print("Community acceptance cleared.")
+        return 0
+    if phrase == "validate my gpu":
+        script = Path(sys.argv[0]).resolve().parent / "validation" / "community.py"
+        if not script.is_file():
+            print("Community testing requires the full checkout.")
+            return 1
+        return subprocess.call([sys.executable, "-S", script])
     if phrase == "setup":
         return setup()
     if phrase == "chat":
@@ -108,20 +120,35 @@ def assistant(phrase):
 
 
 def console():
-    print("Unlock CUDA | Type setup, chat, run whole validation, help or exit.")
+    print(
+        "Unlock CUDA | Type setup, chat, validate my gpu, run whole validation, help or exit."
+    )
     status = 0
     while True:
         try:
             phrase = " ".join(input("ucc> ").lower().split())
             if phrase in ("exit", "quit"):
                 return status
-            if phrase in COMMANDS or phrase in ("setup", "chat"):
+            if phrase in COMMANDS or phrase in (
+                "setup",
+                "chat",
+                "reset consent",
+                "validate my gpu",
+            ):
                 status = assistant(phrase)
             elif phrase:
                 if phrase != "help":
                     print("Unknown command. Try one of these.")
                     status = 2
-                print("setup", "chat", *COMMANDS, "exit", sep="\n")
+                print(
+                    "setup",
+                    "chat",
+                    "reset consent",
+                    "validate my gpu",
+                    *COMMANDS,
+                    "exit",
+                    sep="\n",
+                )
         except EOFError:
             return status
         except KeyboardInterrupt:
@@ -132,7 +159,12 @@ def console():
 if len(sys.argv) == 1 or sys.argv[1:] == ["console"]:
     sys.exit(console())
 phrase = " ".join(" ".join(sys.argv[1:]).lower().split())
-if phrase in COMMANDS or phrase in ("setup", "chat"):
+if phrase in COMMANDS or phrase in (
+    "setup",
+    "chat",
+    "reset consent",
+    "validate my gpu",
+):
     sys.exit(assistant(phrase))
 
 

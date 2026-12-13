@@ -1,6 +1,7 @@
 """Run from repository root. Only execute reviewed sources."""
 
 import ctypes as ct
+import os
 import math, random, sys, tempfile, json
 from pathlib import Path
 from array import array
@@ -72,7 +73,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
         engines = {
-            t: build(tmp, t)
+            t: (os.getenv("UCC_VK_RUNNER") if t == "vk" else None) or build(tmp, t)
             for t in ["cl", "vk"]
             if len(sys.argv) == 1 or t in sys.argv[1:]
         }
