@@ -122,15 +122,35 @@ python3 -S validation/check.py vk    # Vulkan only
 
 The optional PTX build loop asks a practical question. Which correct translation runs fastest on this GPU at this workload size? Because the compiler can generate several versions of the same kernel, it can test that choice locally. No model or API key is needed.
 
-For example, the bundled blocksum kernel exchanges values between 64 lanes. The original translation uses 12 barriers. Another alternates between two shared arrays and needs only six. On compatible Vulkan devices you can also try subgroup shuffles, which let nearby lanes exchange values directly.
-
 The build compiles the candidates, runs the same inputs, checks the outputs and buffer guards, and compares median host time across rounds. It saves the fastest verified artifact for each tested size and backend, along with timings and file hashes in `manifest.json`. This takes longer up front. You can reuse the selected files without repeating the trials.
-
-On our RTX 4080 SUPER, the optimized Vulkan translation of blocksum reached **97.4% of native CUDA host throughput** at 262,144 elements over five rounds. That measurement came from the six-barrier version. It shows why the choice is worth testing on your hardware.
 
 In 0.3.0 the loop covers the two bundled PTX examples. Energy is a control with one translation. Blocksum has competing implementations. [Try the local build and inspect its output](experimental/ptx/README.md#tune-a-local-build).
 
 With your help, we could eventually map which approaches work best across GPU models, drivers and workload sizes. The optional `--community` flag writes a local summary you can review and share. Nothing is uploaded automatically, and community reports do not change compiler defaults.
+
+### Why a little more shared memory cut the barrier count in half
+
+The first clue was the gap between the two kernels. At 262,144 elements on our RTX 4080 SUPER, Vulkan reached 90.7% of CUDA’s host-observed throughput on energy but only 44.6% on blocksum. What was blocksum doing differently?
+
+In energy, each GPU thread can calculate its answer independently. In blocksum, 64 threads have to exchange partial sums. After one exchange each thread has the sum of two values, then four, eight, sixteen, thirty-two and finally all sixty-four. That takes six rounds.
+
+The first translation gave the group one shared array. Each round needed two barriers, places where every thread in the group has to catch up before anyone can continue.
+
+1. **Wait after writing.** Thread 0 needs to read thread 1’s value. If thread 1 hasn’t written it yet, thread 0 could read an old value.
+2. **Wait after reading.** Suppose thread 0 finishes first and writes its next sum back into the same slot. Thread 1 might still need the old value. Now it could pick up a sum from the wrong round.
+
+We gave the threads a second array. They read from A and write the next sums into B, then swap roles. A fast thread can write to B while its neighbor is still reading A. By the time everyone reaches the barrier after writing B, everyone has finished reading A. It’s safe to reuse A.
+
+That extra **256 bytes per workgroup** took us from **12 barriers to 6** without changing the order of additions. We also narrowed the memory fences to shared memory because these threads exchange values only there. Each thread accesses its own part of the global buffers. The compiler keeps the conservative path available with `--ptx-baseline`.
+
+| Blocksum elements | Earlier Vulkan | Optimized Vulkan |
+|---:|---:|---:|
+| 65,536 | 70.1% | 95.8% |
+| 262,144 | 44.6% | 97.4% |
+
+These are percentages of CUDA host throughput on the same card, with 144 dispatches per timed interval. The earlier run used 25 rounds and the optimized run used five. Both passed correctness checks. We changed the barrier count and fence scope together, so these measurements show their combined effect. [Run both translations on your GPU](experimental/ptx/README.md#compare-synchronization-strategies).
+
+The drop near **64 MiB** in the graphs above is a separate observation. A barrier controls when threads can safely share data. Cache capacity affects how much data the GPU can keep close to the processors between uses. Doubling the buffer count halved the elements per dispatch at the same total footprint, yet the energy slowdown stayed near 64 MiB. That’s why we suspect cache pressure.
 
 ## Optional AI tuning on your own machine
 
