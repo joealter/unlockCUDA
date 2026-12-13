@@ -60,8 +60,17 @@ jobs:
               raise SystemExit('Use a public question of 1 to 1500 characters')
           actions_key = os.environ.pop('ACTIONS_KEY')
           ai_key = os.environ.pop('AI_KEY')
-          ping = bool(issue) and question.lower() == 'ping'
-          if not ai_key and not ping:
+          phrase = ' '.join(question.casefold().split()).rstrip('!.… ')
+          short = None
+          if phrase == 'ping':
+              short = '🤖 Pong!'
+          elif phrase in ('better', 'much better', 'way better', 'nice', 'perfect',
+                          'great', 'excellent', 'good job', 'well done', 'awesome',
+                          'that’s better', "that's better", 'good bot', 'nice work'):
+              short = 'Thanks! 🤖'
+          elif phrase in ('thanks', 'thank you', 'cheers'):
+              short = 'Anytime! 🤖'
+          if not ai_key and not short:
               raise SystemExit('Missing CUBOT_OPENAI_KEY')
           key = os.environ.pop('KEY')
           if os.environ['APP_ID'] != '6199857' or not key:
@@ -133,9 +142,6 @@ jobs:
                   raise SystemExit('Issue history too long to verify')
               if not found:
                   raise SystemExit(0)
-              if ping:
-                  publish_issue(f"🤖 Pong! [Your test](https://github.com/joealter/unlockCUDA/issues/18#issuecomment-{int(comment['id'])}) arrived. Did this appear without refreshing?\n\n" + marker)
-                  raise SystemExit(0)
           else:
               check = graphql("""query($id:ID!) {
                 node(id:$id) { ... on DiscussionComment {
@@ -170,6 +176,24 @@ jobs:
                   if not page['pageInfo']['hasNextPage']:
                       break
                   cursor = page['pageInfo']['endCursor']
+
+          def publish(body):
+              if issue:
+                  body = body.replace('/discussions/5#discussioncomment-', '/issues/18#issuecomment-', 1)
+                  publish_issue(body)
+                  raise SystemExit(0)
+              sent = graphql("""mutation($id:ID!, $parent:ID!, $body:String!) {
+                addDiscussionComment(input:{discussionId:$id,replyToId:$parent,body:$body}) {
+                  comment { url }
+                }
+              }""", id=check['discussion']['id'], parent=parent, body=body)
+              print('Published', sent['addDiscussionComment']['comment']['url'])
+
+          if short:
+              if issue:
+                  short += f" [↩](https://github.com/joealter/unlockCUDA/issues/18#issuecomment-{int(comment['id'])})"
+              publish(short + '\n\n' + marker)
+              raise SystemExit(0)
 
           # Rebuild only public, bot-directed pairs from this root. No persistent store.
           recap = not issue and bool(re.match(r'(?i)^recap\b', question))
@@ -301,6 +325,9 @@ jobs:
               and tone policing for profanity, sarcasm, teasing or obvious theatrical exaggeration.
               For a credible threat, serious targeted abuse or exposed credentials, give brief,
               practical safety guidance instead of banter. Never repeat sensitive details.
+              If someone gives feedback or a compliment without asking for anything,
+              acknowledge it with BANTER: and a few words, then stop. Never turn a reaction
+              into an implied technical question. If they also ask for help, answer the request.
               If the message is purely playful, respond with BANTER: followed by ONE short line
               (at most 16 words). Play the other part. Stay in character. Never name the reference,
               explain the joke, describe the mood, offer help, or pivot to the project.
@@ -369,14 +396,5 @@ jobs:
                   + '\n\n' + marker)
           if banter:
               body = reference + ' · **cuBot 🤖 · AI**\n\n    ' + answer + '\n\n' + marker
-          if issue:
-              body = body.replace('/discussions/5#discussioncomment-', '/issues/18#issuecomment-', 1)
-              publish_issue(body)
-              raise SystemExit(0)
-          sent = graphql("""mutation($id:ID!, $parent:ID!, $body:String!) {
-            addDiscussionComment(input:{discussionId:$id,replyToId:$parent,body:$body}) {
-              comment { url }
-            }
-          }""", id=check['discussion']['id'], parent=parent, body=body)
-          print('Published', sent['addDiscussionComment']['comment']['url'])
+          publish(body)
           PY
