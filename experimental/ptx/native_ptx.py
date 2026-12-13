@@ -1,11 +1,11 @@
-"""Optional CUDA driver comparison for the fixed energy test fixture only."""
+"""Optional CUDA driver comparison for the fixed test fixtures only."""
 
 from array import array
 import ctypes as ct
 import math
 
 
-def check_energy(text, cases):
+def check_energy(text, cases, symbol=b"energy"):
     cuda = ct.CDLL("libcuda.so.1")
 
     def call(name, *args):
@@ -21,7 +21,7 @@ def check_energy(text, cases):
     try:
         call("cuCtxSetCurrent", context)
         call("cuModuleLoadData", ct.byref(module), ct.c_char_p(text.encode()))
-        call("cuModuleGetFunction", ct.byref(fn), module, b"energy")
+        call("cuModuleGetFunction", ct.byref(fn), module, symbol)
         name = ct.create_string_buffer(256)
         call("cuDeviceGetName", name, 256, dev)
         for args, raw, ref in cases:
@@ -58,7 +58,8 @@ def check_energy(text, cases):
             finally:
                 call("cuMemFree_v2", ptr)
         print(
-            "PASS native PTX energy",
+            "PASS native PTX",
+            symbol.decode(),
             len(cases),
             "sizes",
             name.value.decode(),

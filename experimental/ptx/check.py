@@ -7,7 +7,9 @@ from array import array
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from unlock import build, command, compile_kernel, evaluate
-from ptx import lift
+from ptx import lift, compile_ptx
+
+BLOCK = Path(__file__).with_name("blocksum.ptx").read_text()
 
 ENERGY = Path(__file__).with_name("energy.ptx").read_text()
 LENGTHS = (1, 31, 32, 63, 64, 65, 257, 65537)
@@ -25,6 +27,21 @@ def fixtures():
     ]:
         src = (ROOT / "patterns" / (name + ".ptx")).read_text()
         yield name, ".version 8.7\n.target sm_80\n.address_size 64\n.visible .entry " + src, k, formula
+
+
+def conditional():
+    body = ENERGY.replace("%p<2>", "%p<4>").replace("%r<6>", "%r<7>")
+    a = body.index("sub.rn.f32")
+    b = body.index("st.global.f32")
+    return body[:a] + """setp.lt.f32 %p2, %f1, %f2;
+    selp.f32 %f5, %f1, %f2, %p2;
+    mov.u32 %r6, 0;
+repeat:
+    add.rn.f32 %f5, %f5, %f1;
+    add.u32 %r6, %r6, 1;
+    setp.lt.u32 %p3, %r6, 3;
+    @%p3 bra repeat;
+    """ + body[b:]
 
 
 def rejection_tests():
@@ -49,7 +66,27 @@ def rejection_tests():
         except ValueError:
             continue
         raise AssertionError("incorrectly accepted " + new)
-    print("PASS 11 rejection cases")
+    for old, new in [
+        ("bar.sync 0;", ""),
+        ("bar.sync 0;", "@%p1 bar.sync 0;"),
+        ("tile[256]", "tile[128]"),
+        ("@%p2 bra", "@%p1 bra"),
+        ("mov.u32 %r9, 1", "mov.u32 %r9, 64"),
+        ("@%p1 ld.global", "ld.global"),
+        ("st.shared.f32 [%r8]", "st.shared.f32 [%r6]"),
+    ]:
+        try:
+            lift(BLOCK.replace(old, new))
+        except ValueError:
+            continue
+        raise AssertionError(new)
+    for t, w in [("cpu", 64), ("vk", 32), ("cl", 128)]:
+        try:
+            compile_ptx(BLOCK, t, w)
+        except ValueError:
+            continue
+        raise AssertionError("bad shared target")
+    print("PASS 21 rejection cases")
 
 
 def suite(k, formula):
@@ -57,7 +94,13 @@ def suite(k, formula):
     for n in LENGTHS:
         a, b = ([rng.randint(-64, 64) / 8 for _ in range(n)] for _ in range(2))
         inputs = a + b if k == 2 else a
-        expected = [formula(x, y) for x, y in zip(a, b)]
+        if formula is None:
+            expected = []
+            for start in range(0, n, 64):
+                group = a[start : start + 64]
+                expected.extend([sum(group)] * len(group))
+        else:
+            expected = [formula(x, y) for x, y in zip(a, b)]
         guard = [float("nan")] * 64
         yield [str(n), "64", str(k)], array(
             "f", inputs + [float("nan")] * n + guard
@@ -94,17 +137,22 @@ def main():
     p.add_argument(
         "--cuda",
         action="store_true",
-        help="run the trusted bundled energy PTX on NVIDIA device 0 against the same reference",
+        help="run the trusted bundled energy and blocksum PTX on NVIDIA device 0 against the same reference",
     )
     args = p.parse_args()
     rejection_tests()
     with tempfile.TemporaryDirectory() as d:
         folder = Path(d)
         kernels = list(fixtures())
+        kernels.append(
+            ("conditional", conditional(), 2, lambda a, b: min(a, b) + 3 * a)
+        )
+        kernels.append(("blocksum", BLOCK, 1, None))
         if args.cuda:
             from native_ptx import check_energy
 
             check_energy(ENERGY, list(suite(2, kernels[0][3])))
+            check_energy(BLOCK, list(suite(1, None)), b"blocksum")
         if args.nvcc:
             for name, _, k, formula in kernels[2:4]:
                 file = folder / (name + "-nvcc.ptx")
@@ -125,6 +173,8 @@ def main():
                     os.getenv("UCC_VK_RUNNER") if backend == "vk" else None
                 ) or build(folder, backend)
             for name, text, k, formula in kernels:
+                if name == "blocksum" and backend == "cpu":
+                    continue
                 src = folder / (name + ".ptx")
                 src.write_text(text)
                 path = src.with_suffix(

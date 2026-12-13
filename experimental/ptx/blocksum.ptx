@@ -1,0 +1,47 @@
+.version 8.0
+.target sm_80
+.address_size 64
+
+.visible .entry blocksum(
+    .param .u64 input_ptr,
+    .param .u64 output_ptr,
+    .param .u32 length
+)
+{
+    .shared .align 4 .b8 tile[256];
+    .reg .pred %p<3>;
+    .reg .b32 %r<12>;
+    .reg .b64 %rd<6>;
+    .reg .f32 %f<3>;
+    ld.param.u64 %rd1, [input_ptr];
+    ld.param.u64 %rd2, [output_ptr];
+    ld.param.u32 %r1, [length];
+    mov.u32 %r2, %tid.x;
+    mov.u32 %r3, %ctaid.x;
+    mov.u32 %r4, %ntid.x;
+    mad.lo.u32 %r5, %r3, %r4, %r2;
+    setp.lt.u32 %p1, %r5, %r1;
+    mul.wide.u32 %rd3, %r5, 4;
+    add.u64 %rd4, %rd1, %rd3;
+    add.u64 %rd5, %rd2, %rd3;
+    mov.f32 %f1, 0f00000000;
+    @%p1 ld.global.f32 %f1, [%rd4];
+    mov.u32 %r6, tile;
+    shl.b32 %r7, %r2, 2;
+    add.u32 %r8, %r6, %r7;
+    mov.u32 %r9, 1;
+reduce:
+    st.shared.f32 [%r8], %f1;
+    bar.sync 0;
+    xor.b32 %r10, %r2, %r9;
+    shl.b32 %r10, %r10, 2;
+    add.u32 %r11, %r6, %r10;
+    ld.shared.f32 %f2, [%r11];
+    bar.sync 0;
+    add.rn.f32 %f1, %f1, %f2;
+    shl.b32 %r9, %r9, 1;
+    setp.lt.u32 %p2, %r9, 64;
+    @%p2 bra reduce;
+    @%p1 st.global.f32 [%rd5], %f1;
+    ret;
+}

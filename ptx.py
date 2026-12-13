@@ -1,4 +1,4 @@
-"""Experimental instruction frontend for single-entry, disjoint float32 maps."""
+"""Experimental PTX frontend for disjoint float32 maps and 64-lane exchanges."""
 
 import math
 import re
@@ -46,6 +46,9 @@ def lift(text):
     out = []
     target = None
     returned = stored = False
+    shared = None
+    phase = "empty"
+    steps = 0
 
     def value(name, kind):
         if name not in values or values[name][0] != kind:
@@ -59,6 +62,9 @@ def lift(text):
             "offset": "b64",
             "float": "f32",
             "guard": "pred",
+            "valid": "pred",
+            "test": "pred",
+            "uniform": "pred",
         }.get(kind, "b32")
         if types.get(name) != typ:
             raise ValueError(f"expected declared {typ} register {name}")
@@ -78,7 +84,20 @@ def lift(text):
         out.append(f"float {temp} = {expr};")
 
     def instruction(line):
-        nonlocal returned, stored, target
+        nonlocal returned, stored, target, shared, phase
+        if stored and not returned and shared and line == "ret":
+            returned = True
+            return
+        tile = re.fullmatch(rf"\.shared\s+\.align\s+4\s+\.b8\s+({ID})\[256\]", line)
+        if tile and not types and not shared and tile[1] not in params:
+            shared = tile[1]
+            return
+        if shared and line == "bar.sync 0" and not stored:
+            if phase not in ("written", "read"):
+                raise ValueError("misplaced barrier")
+            phase = "ready" if phase == "written" else "empty"
+            out.append("__syncthreads();")
+            return
         if returned:
             raise ValueError("instruction after return")
         decl = re.fullmatch(r"\.reg\s+\.(pred|b32|b64|f32)\s+(%\w+)(?:<(\d+)>)?", line)
@@ -93,7 +112,7 @@ def lift(text):
                 types[name] = decl[1]
             return
         branch = re.fullmatch(rf"@(%\w+)\s+bra\s+({ID})", line)
-        if branch and target is None:
+        if branch and target is None and not shared:
             value(branch[1], "guard")
             target = branch[2]
             return
@@ -105,7 +124,77 @@ def lift(text):
             raise ValueError("unexpected instruction or exit label")
         op = parts[0]
         dst, *a = [s.strip() for s in parts[1].split(",")]
-        if op in ("ld.param.u64", "ld.param.u32"):
+        pred = None
+        if op.startswith("@"):
+            pred = op[1:]
+            value(pred, "valid")
+            if not shared:
+                raise ValueError("predicated memory requires workgroup")
+            op, dst = dst.split()
+            if op not in ("ld.global.f32", "st.global.f32"):
+                raise ValueError("unsupported predication")
+        if op == "mov.u32" and shared and a == [shared]:
+            put(dst, "tile")
+        elif op == "mov.u32" and len(a) == 1 and a[0].isdigit() and int(a[0]) <= 64:
+            put(dst, "constant", int(a[0]))
+        elif op in ("shl.b32", "add.u32") and len(a) == 2 and a[1].isdigit():
+            x, imm = a
+            if (
+                op == "shl.b32"
+                and imm == "2"
+                and values.get(x, (None,))[0] in ("lane", "peer")
+            ):
+                put(dst, "bytes", values[x][1] or 0)
+            else:
+                v = value(x, "constant")
+                if imm != "1":
+                    raise ValueError("only unit increments or doubling")
+                if v >= 64:
+                    raise ValueError("counter limit")
+                put(dst, "constant", v * 2 if op == "shl.b32" else v + 1)
+        elif op == "setp.lt.u32":
+            x, y = a
+            if y.isdigit() and int(y) <= 64:
+                put(dst, "uniform", value(x, "constant") < int(y))
+            else:
+                value(x, "index")
+                value(y, "len")
+                put(dst, "valid")
+        elif op == "xor.b32" and shared:
+            x, y = a
+            value(x, "lane")
+            mask = value(y, "constant")
+            if not 0 < mask < 64:
+                raise ValueError("peer outside block")
+            put(dst, "peer", mask)
+        elif op == "add.u32" and shared:
+            base, delta = a
+            value(base, "tile")
+            put(dst, "slot", value(delta, "bytes"))
+        elif op in ("ld.shared.f32", "st.shared.f32") and shared:
+            [arg] = a
+            store = op.startswith("st")
+            token = dst if store else arg
+            if not re.fullmatch(r"\[%\w+\]", token):
+                raise ValueError("expected shared address")
+            mask = value(token[1:-1], "slot")
+            if store:
+                if mask or phase != "empty":
+                    raise ValueError("unsafe shared store")
+                out.append(f"scratch[lane] = {operand(arg)};")
+                phase = "written"
+            else:
+                if phase != "ready":
+                    raise ValueError("shared load needs barrier")
+                emit(dst, f"scratch[lane ^ {mask}]")
+                phase = "read"
+        elif op == "setp.lt.f32":
+            x, y = map(operand, a)
+            put(dst, "test", f"({x} < {y})")
+        elif op == "selp.f32":
+            x, y, p = a
+            emit(dst, f"{value(p,'test')} ? {operand(x)} : {operand(y)}")
+        elif op in ("ld.param.u64", "ld.param.u32"):
             [src] = a
             param = re.fullmatch(rf"\[\s*({ID})\s*\]", src)
             if not param or param[1] not in params:
@@ -154,17 +243,20 @@ def lift(text):
                 x, y = y, x
             value(y, "offset")
             put(dst, "addr", value(x, "ptr"))
-        elif op == "ld.global.f32" and target:
+        elif op == "ld.global.f32" and (target or pred):
             [src] = a
             j = address(src)
             if j >= count:
                 raise ValueError("cannot read output")
-            emit(dst, f"src{j}[i]")
-        elif op == "st.global.f32" and target:
+            emit(
+                dst,
+                f"i < n ? src{j}[i] : {value(dst,'float')}" if pred else f"src{j}[i]",
+            )
+        elif op == "st.global.f32" and (target or pred):
             [src] = a
             if address(dst) != count:
                 raise ValueError("last pointer must be sole output")
-            out.append(f"dst[i] = {operand(src)};")
+            out.append(("if (i < n) " if pred else "") + f"dst[i] = {operand(src)};")
             stored = True
         elif re.fullmatch(r"(add|mul|sub)(\.rn)?\.f32", op):
             x, y = map(operand, a)
@@ -185,14 +277,44 @@ def lift(text):
     statements = header[2].split(";")
     if statements.pop().strip():
         raise ValueError("missing final semicolon")
-    for num, line in enumerate(statements, 1):
-        try:
-            instruction(line.strip())
-        except ValueError as e:
-            raise ValueError(f"PTX statement {num}: {e}") from e
+    pc = 0
+    labels = {}
+    while pc < len(statements):
+        steps += 1
+        if steps > 4096:
+            raise ValueError("instruction expansion limit")
+        line = statements[pc].strip()
+        num = pc + 1
+        label = re.fullmatch(rf"({ID})\s*:\s*(.+)", line, re.S)
+        if label and label[1] != target:
+            name, line = label.groups()
+            if name in labels and labels[name] != pc:
+                raise ValueError("duplicate label")
+            labels[name] = pc
+        jump = re.fullmatch(rf"@(%\w+)\s+bra\s+({ID})", line)
+        if jump and jump[2] in labels:
+            if stored or returned or phase != "empty":
+                raise ValueError("invalid loop boundary")
+            if value(jump[1], "uniform"):
+                pc = labels[jump[2]]
+                continue
+        else:
+            try:
+                instruction(line.strip())
+            except ValueError as e:
+                raise ValueError(f"PTX statement {num}: {e}") from e
+        pc += 1
+    if phase != "empty":
+        raise ValueError("unfinished barrier sequence")
     if not (stored and returned):
         raise ValueError("missing guarded store or labeled return")
     inputs = ", ".join(f"const float *src{i}" for i in range(count))
+    if shared:
+        return f"""__global__ void ptx_kernel({inputs}, float *dst, int n) {{
+    __shared__ float scratch[64];
+    int lane = threadIdx.x;
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    """ + "\n    ".join(out) + "\n}\n"
     return f"""__global__ void ptx_kernel({inputs}, float *dst, int n) {{
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < n) {{
@@ -201,9 +323,12 @@ def lift(text):
 
 def compile_ptx(text, target, width):
     src = lift(text)
+    group = "__shared__" in src
+    if group and (target == "cpu" or width != 64):
+        raise ValueError("PTX shared storage requires a 64-lane GPU backend")
     if target == "cpu":
         return "#include <cmath>\n" + parallel(src, width).replace("fma(", "std::fma(")
-    code = lower(src, target, width)
+    code = lower(src, target, width, workgroup=group)
     if target == "vk":
         return re.sub(r"\bfloat (v\d+) =", r"precise float \1 =", code)
     return "#pragma OPENCL FP_CONTRACT OFF\n" + code

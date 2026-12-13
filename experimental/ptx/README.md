@@ -17,7 +17,7 @@ The first command checks C++, Vulkan and OpenCL. Select cpu, vk or cl to test ju
 
     UCC_VK_RUNNER=/tmp/vkbridge python3 -S experimental/ptx/check.py vk --cuda
 
-The optional --cuda comparison executes only the bundled energy fixture through the CUDA driver. Native and translated tests use the same deterministic inputs and independent Python reference. Check the printed devices. To also test fresh PTX from add.cu and affine.cu, add --nvcc with nvcc on PATH. Compiler versions may emit unsupported instructions.
+The optional --cuda comparison executes the bundled energy and blocksum fixtures through the CUDA driver. Native and translated tests use the same deterministic inputs and independent Python reference. Check the printed devices. To also test fresh PTX from add.cu and affine.cu, add --nvcc with nvcc on PATH. Compiler versions may emit unsupported instructions.
 
 ## Scope and evidence
 
@@ -39,4 +39,19 @@ All 11 rejection tests passed. Each execution path was checked against the Pytho
 
 The frontend reads one 64-bit PTX entry (8.x/9.x header syntax). It tracks typed registers, parameter provenance, the linear thread index, an early exit for index ≥ length, byte offsets, and one guarded global output. Float32 operations include add, subtract, multiply, negate, move and fused multiply-add. Generated temporaries preserve register reassignments. The implementation reuses the source backends after constructing a restricted kernel internally. It does not require CUDA source.
 
-This subset assumes independent threads with no aliasing. It does not implement the general PTX memory model. Atomics, barriers, warp operations, arbitrary control flow, shared storage and libraries remain unsupported. No guarantee of bitwise equivalence, special-value behavior or full PTX version coverage. Use reviewed inputs. The older binary importer stays separate.
+This subset assumes independent threads with no aliasing. It does not implement the general PTX memory model. Atomics, warp operations, arbitrary control flow, general shared storage and libraries remain unsupported. No guarantee of bitwise equivalence, special-value behavior or full PTX version coverage. Use reviewed inputs. The older binary importer stays separate.
+
+
+## Conditional execution and shared memory
+
+The branch now recognizes float comparison and selection, constant-count back edges with unit increments or doubling, and guarded memory operations. It expands loops during translation with a 4,096-statement limit. The [blocksum fixture](blocksum.ptx) uses one 256-byte shared tile, a 64-lane XOR exchange and unconditional barrier 0 between writes and reads. Inactive lanes contribute zero and still reach every barrier. Each valid lane receives its group sum. This is a block reduction with broadcast. A global reduction would need another pass.
+
+    python3 -S ucc.pyz experimental/ptx/blocksum.ptx -o blocksum.comp
+
+Shared-memory input requires width 64 on OpenCL or Vulkan. The harness skips that fixture on CPU. On software drivers and C++ the expanded suite passed 136 numerical cases (40 CPU, 48 per GPU API) plus 21 rejection checks. Hardware verification of these additions is pending.
+
+### Fluid projection diagnostic
+
+    PATH=/usr/local/cuda/bin:$PATH python3 -S experimental/ptx/probe_fluid.py --fetch
+
+This separate diagnostic verifies the same two [pinned sources](../fluids/README.md), compiles the upstream function in a temporary folder with NVCC, and prints its signature, coordinate use, opcode counts and first frontend blocker. Substitute --samples with a local checkout path for offline use. It runs no GPU kernel. The original two in-place complex buffers, extra scalar arguments and two-dimensional grid exceed this frontend's ABI. The earlier specialized fluid shader results do not count as PTX translation.
