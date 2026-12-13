@@ -7,7 +7,7 @@ from generate import original
 from unlock import command
 
 
-def benchmark(root, tmp, x):
+def benchmark(root, tmp, x, profile_gpu=False):
     if not shutil.which("nvcc"):
         raise SystemExit(
             "Native comparison needs nvcc in PATH. Omit --compare-cuda for software reference only."
@@ -73,6 +73,29 @@ def benchmark(root, tmp, x):
         call("cuLaunchKernel", fn, 5, 8, 1, 64, 4, 1, 0, None, params, None)
         call("cuCtxSynchronize")
         times.append((time.perf_counter_ns() - start) / 1000)
+    event_stats = {}
+    if profile_gpu:
+        # Separate event trials so recording doesn't inflate the host series.
+        begin, end = ct.c_void_p(), ct.c_void_p()
+        for event in (begin, end):
+            call("cuEventCreate", ct.byref(event), 0)
+        elapsed = ct.c_float()
+        samples = []
+        for _ in range(10):
+            for ptr, a in zip(ptrs, channels):
+                call("cuMemcpyHtoD_v2", ptr, ct.c_void_p(a.buffer_info()[0]), size)
+            call("cuCtxSynchronize")
+            call("cuEventRecord", begin, None)
+            call("cuLaunchKernel", fn, 5, 8, 1, 64, 4, 1, 0, None, params, None)
+            call("cuEventRecord", end, None)
+            call("cuEventSynchronize", end)
+            call("cuEventElapsedTime", ct.byref(elapsed), begin, end)
+            samples.append(elapsed.value * 1000)
+        for event in (begin, end):
+            call("cuEventDestroy_v2", event)
+        event_stats = dict(
+            gpu_median_us=statistics.median(samples[1:]), gpu_samples_us=samples[1:]
+        )
     y = array("f", [0]) * len(x)
     for i, (ptr, a) in enumerate(zip(ptrs, channels)):
         call("cuMemcpyDtoH_v2", ct.c_void_p(a.buffer_info()[0]), ptr, size)
@@ -85,4 +108,5 @@ def benchmark(root, tmp, x):
         device=name.value.decode(),
         host_median_us=statistics.median(times[1:]),
         samples_us=times[1:],
+        **event_stats,
     )

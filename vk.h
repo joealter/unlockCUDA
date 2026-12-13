@@ -1,4 +1,6 @@
 #include <cstring>
+#define UCC_VK_PROFILE
+static string vkMode;
 #include <vulkan/vulkan.h>
 #define VK(x)                                                                  \
   do {                                                                         \
@@ -45,6 +47,8 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
   bi.size = bytes;
   bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+  if (!vkMode.empty())
+    bi.usage |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
   VkBuffer buf;
   VK(vkCreateBuffer(dev, &bi, nullptr, &buf));
   VkMemoryRequirements req;
@@ -62,12 +66,50 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
     idx++;
   if (idx == mem.memoryTypeCount)
     exit(6);
+  // Prefer a directly mappable device-local heap; retain first-fit fallback.
+  const uint32_t first = idx;
+  if (vkMode != "first") {
+    const unsigned preferred = flags | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    for (uint32_t i = 0; i < mem.memoryTypeCount; ++i)
+      if ((req.memoryTypeBits & (1u << i)) &&
+          (mem.memoryTypes[i].propertyFlags & preferred) == preferred) {
+        idx = i;
+        break;
+      }
+  }
   VkDeviceMemory memory;
-  VK(vkAllocateMemory(dev, &ai, nullptr, &memory));
+  auto allocated = vkAllocateMemory(dev, &ai, nullptr, &memory);
+  if (allocated != VK_SUCCESS && idx != first) {
+    idx = first;
+    allocated = vkAllocateMemory(dev, &ai, nullptr, &memory);
+  }
+  VK(allocated);
   VK(vkBindBufferMemory(dev, buf, memory, 0));
   void *mapped;
   VK(vkMapMemory(dev, memory, 0, bytes, 0, &mapped));
   memcpy(mapped, data, bytes);
+  // For profiling, stage into a separate local buffer if no local mapping exists.
+  const bool staged = vkMode == "local" &&
+      !(mem.memoryTypes[idx].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+  VkBuffer staging = VK_NULL_HANDLE;
+  VkDeviceMemory localMemory = VK_NULL_HANDLE;
+  if (staged) {
+    staging = buf;
+    VK(vkCreateBuffer(dev, &bi, nullptr, &buf));
+    vkGetBufferMemoryRequirements(dev, buf, &req);
+    idx = 0;
+    while (idx < mem.memoryTypeCount &&
+           (!(req.memoryTypeBits & (1u << idx)) ||
+            !(mem.memoryTypes[idx].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)))
+      ++idx;
+    if (idx == mem.memoryTypeCount) {
+      cerr << "No device-local buffer type";
+      exit(6);
+    }
+    ai.allocationSize = req.size;
+    VK(vkAllocateMemory(dev, &ai, nullptr, &localMemory));
+    VK(vkBindBufferMemory(dev, buf, localMemory, 0));
+  }
   auto stage = VK_SHADER_STAGE_COMPUTE_BIT;
   auto storage = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
   VkDescriptorSetLayoutBinding binding{0, storage, 1, stage, nullptr};
@@ -133,12 +175,50 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   VkCommandBuffer cb;
   VK(vkAllocateCommandBuffers(dev, &ca, &cb));
   VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+  auto transfer = [&](bool upload) {
+    VkCommandBuffer copy;
+    VK(vkAllocateCommandBuffers(dev, &ca, &copy));
+    VK(vkBeginCommandBuffer(copy, &begin));
+    VkMemoryBarrier sync{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    if (!upload) {
+      sync.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+      sync.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+      vkCmdPipelineBarrier(copy, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &sync, 0, nullptr, 0, nullptr);
+    }
+    VkBufferCopy region{0, 0, bytes};
+    vkCmdCopyBuffer(copy, upload ? staging : buf, upload ? buf : staging, 1, &region);
+    sync.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    sync.dstAccessMask = upload ? VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT
+                                : VK_ACCESS_HOST_READ_BIT;
+    vkCmdPipelineBarrier(copy, VK_PIPELINE_STAGE_TRANSFER_BIT,
+        upload ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_HOST_BIT,
+        0, 1, &sync, 0, nullptr, 0, nullptr);
+    VK(vkEndCommandBuffer(copy));
+    VkSubmitInfo info{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    info.commandBufferCount = 1;
+    info.pCommandBuffers = &copy;
+    VK(vkQueueSubmit(q, 1, &info, VK_NULL_HANDLE));
+    VK(vkQueueWaitIdle(q));
+  };
+  if (staged) transfer(true);
+  const unsigned bits = families[family].timestampValidBits;
+  VkQueryPool queries = VK_NULL_HANDLE;
+  if (!vkMode.empty() && bits) {
+    VkQueryPoolCreateInfo qc{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    qc.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    qc.queryCount = 2;
+    VK(vkCreateQueryPool(dev, &qc, nullptr, &queries));
+  }
   VK(vkBeginCommandBuffer(cb, &begin));
+  if (queries) vkCmdResetQueryPool(cb, queries, 0, 2);
   auto point = VK_PIPELINE_BIND_POINT_COMPUTE;
   vkCmdBindPipeline(cb, point, pipeline);
   vkCmdBindDescriptorSets(cb, point, pipelineLayout, 0, 1, &set, 0, nullptr);
   vkCmdPushConstants(cb, pipelineLayout, stage, 0, 4, &n);
+  if (queries) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries, 0);
   vkCmdDispatch(cb, (n + w - 1) / w, 1, 1);
+  if (queries) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries, 1);
   VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
   barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
   barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT |
@@ -151,7 +231,7 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
   submit.commandBufferCount = 1;
   submit.pCommandBuffers = &cb;
-  vector<double> times;
+  vector<double> times, gpuTimes;
   for (int i = 0; i < (n >= 65536 ? 10 : 1); i++) {
     auto start = chrono::steady_clock::now();
     VK(vkQueueSubmit(q, 1, &submit, VK_NULL_HANDLE));
@@ -159,8 +239,29 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
     times.push_back(
         chrono::duration<double, micro>(chrono::steady_clock::now() - start)
             .count());
-    if (!i)
-      memcpy(data, mapped, bytes);
+    if (queries) {
+      uint64_t ticks[2];
+      VK(vkGetQueryPoolResults(dev, queries, 0, 2, sizeof ticks, ticks, sizeof(uint64_t),
+                               VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
+      const uint64_t mask = ~uint64_t(0) >> (64 - bits);
+      gpuTimes.push_back(((ticks[1] - ticks[0]) & mask) *
+                         double(props.limits.timestampPeriod) / 1000.0);
+    }
+    if (!i && vkMode.empty()) memcpy(data, mapped, bytes);
+  }
+  if (!vkMode.empty()) {
+    if (staged) transfer(false);
+    memcpy(data, mapped, bytes);
+    cerr << "Vulkan policy=" << vkMode << " type=" << idx
+         << " device_local=" << bool(mem.memoryTypes[idx].propertyFlags &
+                                     VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
+         << " staged=" << staged << " gpu_median_us=";
+    if (queries) {
+      sort(gpuTimes.begin() + 1, gpuTimes.end());
+      cerr << gpuTimes[gpuTimes.size()/2];
+      vkDestroyQueryPool(dev, queries, nullptr);
+    } else cerr << "unavailable";
+    cerr << endl;
   }
   sort(times.begin() + 1, times.end());
   cerr << props.deviceName << " " << props.driverVersion << "\t"
@@ -173,6 +274,10 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   vkDestroyDescriptorSetLayout(dev, layout, nullptr);
   vkUnmapMemory(dev, memory);
   vkDestroyBuffer(dev, buf, nullptr);
+  if (staged) {
+    vkDestroyBuffer(dev, staging, nullptr);
+    vkFreeMemory(dev, localMemory, nullptr);
+  }
   vkFreeMemory(dev, memory, nullptr);
   vkDestroyDevice(dev, nullptr);
   vkDestroyInstance(instance, nullptr);

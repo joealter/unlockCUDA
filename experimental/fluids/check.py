@@ -107,7 +107,14 @@ def main():
         action="store_true",
         help="also run the original NVIDIA kernel on CUDA device 0 (Linux/WSL, nvcc)",
     )
+    p.add_argument(
+        "--profile-gpu",
+        action="store_true",
+        help="compare Vulkan first-fit and device-local memory using timestamps",
+    )
     args = p.parse_args()
+    if args.profile_gpu and args.backend != "vk":
+        p.error("--profile-gpu needs vk")
     if args.compare_cuda and not (args.fetch or args.samples):
         p.error("--compare-cuda requires --fetch or --samples")
     for name in FILES:
@@ -152,22 +159,60 @@ def main():
         bridge = os.getenv("UCC_VK_RUNNER") if backend == "vk" else None
         exe = bridge or build(tmp, backend)
         payload = x + array("f", [math.nan]) * (n + 64)
-        raw, device = command([exe, shader, str(n), "64", "1"], payload.tobytes())
-        print(device)
-        result = array("f", raw)
-        if (
-            len(result) != len(payload)
-            or result[:n] != x
-            or not all(map(math.isnan, result[2 * n :]))
-        ):
-            raise ValueError("input or guard damaged")
-        metrics = verify(x, result[n : 2 * n], ref, tolerance)
+        timings = {}
+        outputs = {}
+        for policy in (["first", "local"] if args.profile_gpu else [None]):
+            cmd = [exe, shader, str(n), "64", "1"]
+            if policy:
+                cmd.append(policy)
+            raw, device = command(cmd, payload.tobytes())
+            print(device)
+            result = array("f", raw)
+            if (
+                len(result) != len(payload)
+                or result[:n] != x
+                or not all(map(math.isnan, result[2 * n :]))
+            ):
+                raise ValueError("input or guard damaged")
+            outputs[policy] = result[n : 2 * n]
+            metrics = verify(x, outputs[policy], ref, tolerance)
+            if policy:
+                line = next(
+                    (s for s in device.splitlines() if s.startswith("Vulkan policy=")),
+                    None,
+                )
+                if not line:
+                    raise ValueError("Rebuild Vulkan runner with timestamp support")
+                fields = dict(item.split("=", 1) for item in line.split()[1:])
+                if fields["policy"] != policy:
+                    raise ValueError("unexpected memory policy")
+                timings[policy] = dict(
+                    device=device.splitlines()[-1].split("\t")[0],
+                    host_median_us=float(device.splitlines()[-1].split("\t")[-1]),
+                    gpu_median_us=(
+                        None
+                        if fields["gpu_median_us"] == "unavailable"
+                        else float(fields["gpu_median_us"])
+                    ),
+                    device_local=bool(int(fields["device_local"])),
+                    staged=bool(int(fields["staged"])),
+                    memory_type=int(fields["type"]),
+                    errors=metrics.copy(),
+                )
+        if timings:
+            if timings["first"]["device"] != timings["local"]["device"]:
+                raise ValueError("device changed")
+            metrics["vulkan"] = timings
         if args.compare_cuda:
             from native import benchmark
 
-            native, stats = benchmark(args.samples, tmp, x)
+            native, stats = benchmark(args.samples, tmp, x, args.profile_gpu)
             verify(x, native, ref, tolerance)
-            delta = max(abs(a - b) for a, b in zip(native, result[n : 2 * n]))
+            delta = max(
+                abs(a - b)
+                for output in outputs.values()
+                for a, b in zip(native, output)
+            )
             if delta > tolerance:
                 raise ValueError(f"native CUDA comparison failed {delta}")
             stats["max_backend_difference"] = delta

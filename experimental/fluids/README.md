@@ -49,3 +49,15 @@ The [RTX 4080 SUPER results](../../README.md#geforce-rtx-4080-super--fluidsgl-pr
 ## Redistribution
 
 The two shader translations contain NVIDIA’s copyright notice, conditions and disclaimer. Retain those notices in source distributions and reproduce them in documentation or other materials for binary distributions. See [NVIDIA’s license](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/LICENSE).
+
+## GPU timestamps and memory comparison
+
+For the WSL setup described above, use this from the repository root. It builds a temporary Windows Vulkan runner with MinGW-w64 and uses Linux CUDA. Set UCC_VULKAN_SDK if the Windows SDK is outside /mnt/c/VulkanSDK/1.4.309.0.
+
+    bash experimental/fluids/profile-wsl.sh --fetch --report timing.json
+
+On native Linux use `python3 -S experimental/fluids/check.py vk --fetch --profile-gpu --compare-cuda --report timing.json`. Drop `--compare-cuda` for Vulkan alone. Add `--profile stress` for the second input set.
+
+The first trial uses the first compatible host-visible coherent heap. The local trial prefers a directly mapped device-local type, with a separate local buffer and untimed staging copies if needed. Ordinary runs prefer directly mappable device-local memory but retain the original mapped fallback. Check the printed type, device_local and staged values. Both policies can select identical memory.
+
+Vulkan timestamps bracket dispatch before the host visibility barrier. Unsupported queue timestamps are reported as unavailable. CUDA uses a second series of event pairs around kernel launches. Each median excludes one warmup and includes nine samples. Event intervals may include host submission gaps, especially for tiny kernels. Host timings and device timings are separate measurements. Compare repeated runs on the same device before drawing performance conclusions. This experiment measures projection only.

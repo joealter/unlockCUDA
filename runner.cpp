@@ -1,3 +1,7 @@
+#ifdef _WIN32
+#include <io.h>
+#include <fcntl.h>
+#endif
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -11,6 +15,17 @@ using namespace std;
 #include BACKEND
 #endif
 int main(int argc, char **argv) {
+#ifdef _WIN32
+  _setmode(0, _O_BINARY);
+  _setmode(1, _O_BINARY);
+#endif
+#ifdef UCC_VK_PROFILE
+  if (argc == 6) {
+    vkMode = argv[5];
+    if (vkMode != "first" && vkMode != "local")
+      return 2;
+  } else
+#endif
   if (argc != 5)
     return 2;
   int n = atoi(argv[2]), width = atoi(argv[3]), inputs = atoi(argv[4]);

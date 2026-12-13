@@ -37,7 +37,7 @@ User-reported at [20c8bff](https://github.com/joealter/unlockCUDA/commit/20c8bff
 | Baseline | 1,294 | 35.590 | 2.38e-7 | 2e-6 |
 | Stress | 1,272 | 45.968 | 9.54e-6 | 1.28e-4 |
 
-These host timings include synchronization and use different memory paths. They cannot isolate GPU execution time. Both rows come from console output. The stress run completed numerical checks before an existing report filename blocked saving.
+These original host timings predate the [memory and timestamp experiment](experimental/fluids/README.md#gpu-timestamps-and-memory-comparison), include synchronization and use different memory paths. They cannot isolate GPU execution time. Both rows come from console output. The stress run completed numerical checks before an existing report filename blocked saving.
 
 The [three-step headless solver](experimental/fluids/README.md#headless-solver) also passed on this card using Vulkan against a separate CPU reference, plus software Vulkan and OpenCL. The native CUDA comparison covers projection alone.
 
