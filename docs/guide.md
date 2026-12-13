@@ -1,4 +1,4 @@
-# Unlock CUDA 0.2.1 — developer preview
+# Unlock CUDA 0.3.0 — developer preview
 
 Translate small CUDA device kernels to threaded C++17, OpenCL C or Vulkan compute. CUDA Loop tests candidate ports against a serial CPU interpretation of the input. The model adapter is optional. No pip installs, CUDA toolkit, account or network needed for source translation.
 
@@ -27,7 +27,7 @@ Call the exported C function void add(const float *a, const float *b, float *out
 
 ## Version support
 
-| Component | Tested for 0.2.1 | Scope |
+| Component | Tested versions (including earlier previews) | Scope |
 |---|---|---|
 | Host | Debian 13 x86-64, CPython 3.12.16, GCC 14.2.0 | Linux build and execution. Other systems unverified |
 | CUDA source | Three bundled kernels | Syntax subset above. No toolkit needed |
@@ -54,6 +54,12 @@ Choose fresh output directories. UC_DEVICE selects a zero-based device index for
 For an optional model, start a trusted local chat completions server at 127.0.0.1 port 8000, set LOCAL_MODEL to the loaded model ID and replace replay.py with local_model.py. The adapter receives JSON containing source, baseline, width and trial history on stdin. Return kernel source on stdout within 60 seconds. The replay fixture only works with smooth.cu. The model can change the GPU kernel while the host harness and oracle stay fixed.
 
 **Isolation** — use only trusted inputs and disposable machines. The runner compiles and executes source and model outputs automatically. Child process timeouts do not sandbox native code or prevent device hangs. Never run arbitrary uploads on a shared machine.
+
+## PTX translation in 0.3.0
+
+    python3 -S ucc.pyz experimental/ptx/energy.ptx -o energy.cl
+
+The [experimental frontend](../experimental/ptx/README.md) accepts a restricted single-entry subset of PTX 8.x and 9.x with 64-bit addressing. Toolchain version alone does not guarantee compatibility. Selected inputs generated with NVCC 13.3.73 passed on an RTX 4080 SUPER. OpenCL C uses the 1.2 API runner. Vulkan uses 1.0 by default and the optional subgroup benchmark requires Vulkan 1.1 with compute shuffle. The CPU target uses C++17 for supported maps.
 
 ## Binary import
 

@@ -99,7 +99,7 @@ def tune(args):
     ext = "cl" if target == "cl" else "comp"
     exe = build(folder, target)
     state = dict(
-        version="0.2.1",
+        version="0.3.0",
         cuda=src,
         target=target,
         trials=[],
@@ -155,7 +155,7 @@ def main():
     p.add_argument("--widths", type=int, nargs="+", choices=[32, 64, 128], default=[64])
     p.add_argument("--agent", type=Path)
     p.add_argument("--rounds", type=int, default=2)
-    p.add_argument("--version", action="version", version="Unlock CUDA 0.2.1")
+    p.add_argument("--version", action="version", version="Unlock CUDA 0.3.0")
     tune(p.parse_args())
 
 

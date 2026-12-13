@@ -14,6 +14,10 @@ static string vkMode;
 // constant.
 void execute(float *data, size_t bytes, int n, int w, const string &code) {
   VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+  const bool shuffle = vkMode == "shuffle144";
+  VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+  app.apiVersion = VK_API_VERSION_1_1;
+  if (shuffle) ic.pApplicationInfo = &app;
   VkInstance instance;
   VK(vkCreateInstance(&ic, nullptr, &instance));
   uint32_t count = 0;
@@ -23,6 +27,18 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   auto gpu = devices.at(getenv("UC_DEVICE") ? atoi(getenv("UC_DEVICE")) : 0);
   VkPhysicalDeviceProperties props;
   vkGetPhysicalDeviceProperties(gpu, &props);
+  if (shuffle) {
+    VkPhysicalDeviceSubgroupProperties sg{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
+    VkPhysicalDeviceProperties2 p{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    p.pNext = &sg;
+    vkGetPhysicalDeviceProperties2(gpu, &p);
+    if (props.apiVersion < VK_API_VERSION_1_1 ||
+        !(sg.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) ||
+        !(sg.supportedOperations & VK_SUBGROUP_FEATURE_SHUFFLE_BIT)) {
+      cerr << "Vulkan compute shuffle unavailable. Retry without --subgroup.";
+      exit(11);
+    }
+  }
   vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, nullptr);
   vector<VkQueueFamilyProperties> families(count);
   vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, families.data());
@@ -46,11 +62,13 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   vkGetDeviceQueue(dev, family, 0, &q);
   VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
   const size_t single = bytes;
-  const uint32_t batch = vkMode == "batch16" ? 16 : 1;
-  if (batch > 1 && (bytes != (2 * 526336 + 64) * sizeof(float) ||
+  const bool hostOnly = shuffle || vkMode == "host144";
+  const uint32_t batch = (hostOnly || vkMode == "batch16") ? 16 : 1;
+  if (batch > 1 && (bytes > (hostOnly ? 16u : 8u) * 1024 * 1024 || n < 65536 ||
                     bytes % props.limits.minStorageBufferOffsetAlignment))
     exit(9);
-  bytes *= batch;
+  const uint32_t slotsUsed = sweepSlots ? sweepSlots : batch;
+  bytes *= slotsUsed;
   bi.size = bytes;
   bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
   if (!vkMode.empty())
@@ -93,7 +111,7 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   VK(vkBindBufferMemory(dev, buf, memory, 0));
   void *mapped;
   VK(vkMapMemory(dev, memory, 0, bytes, 0, &mapped));
-  for (uint32_t i=0; i<batch; ++i)
+  for (uint32_t i=0; i<slotsUsed; ++i)
     memcpy(static_cast<char *>(mapped) + single*i, data, single);
   // For profiling, stage into a separate local buffer if no local mapping exists.
   const bool staged = (vkMode == "local" || batch > 1) &&
@@ -212,12 +230,13 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   if (staged) transfer(true);
   const unsigned bits = families[family].timestampValidBits;
   VkQueryPool queries = VK_NULL_HANDLE;
-  if (!vkMode.empty() && bits) {
+  if (!hostOnly && !vkMode.empty() && bits) {
     VkQueryPoolCreateInfo qc{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     qc.queryType = VK_QUERY_TYPE_TIMESTAMP;
     qc.queryCount = 2;
     VK(vkCreateQueryPool(dev, &qc, nullptr, &queries));
   }
+  if (hostOnly) begin.flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT;
   VK(vkBeginCommandBuffer(cb, &begin));
   if (queries) vkCmdResetQueryPool(cb, queries, 0, 2);
   auto point = VK_PIPELINE_BIND_POINT_COMPUTE;
@@ -228,7 +247,15 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   if (queries) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries, 0);
   for (uint32_t i=0; i<batch; ++i) {
     if (batch > 1) {
-      uint32_t offset = uint32_t(i * single);
+      // Apply the same write ordering to both sweep arms.
+      if (sweepSlots && i == 8) {
+        VkMemoryBarrier order{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        order.srcAccessMask = order.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             0, 1, &order, 0, nullptr, 0, nullptr);
+      }
+      uint32_t offset = uint32_t((i % slotsUsed) * single);
       vkCmdBindDescriptorSets(cb, point, pipelineLayout, 0, 1, &set, 1, &offset);
     }
     vkCmdDispatch(cb, (n + w - 1) / w, 1, 1);
@@ -247,7 +274,17 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   submit.commandBufferCount = 1;
   submit.pCommandBuffers = &cb;
   vector<double> times, gpuTimes;
-  for (int i = 0; i < (n >= 65536 ? 10 : 1); i++) {
+  if (hostOnly) {
+    // The compute barrier at the end of each replay orders slot reuse.
+    VK(vkQueueSubmit(q, 1, &submit, VK_NULL_HANDLE));
+    VK(vkQueueWaitIdle(q));
+    auto start = chrono::steady_clock::now();
+    for (int replay = 0; replay < 9; ++replay)
+      VK(vkQueueSubmit(q, 1, &submit, VK_NULL_HANDLE));
+    VK(vkQueueWaitIdle(q));
+    auto elapsed = chrono::steady_clock::now() - start;
+    times.push_back(chrono::duration<double, micro>(elapsed).count() / 9);
+  } else for (int i = 0; i < (n >= 65536 ? 10 : 1); i++) {
     auto start = chrono::steady_clock::now();
     VK(vkQueueSubmit(q, 1, &submit, VK_NULL_HANDLE));
     VK(vkQueueWaitIdle(q));
@@ -267,7 +304,7 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   if (!vkMode.empty()) {
     if (staged) transfer(false);
     memcpy(data, mapped, single);
-    for (uint32_t i=1; i<batch; ++i) {
+    for (uint32_t i=1; i<slotsUsed; ++i) {
       if (memcmp(data, static_cast<char *>(mapped) + single*i, single)) {
         cerr << "Mismatch in Vulkan batch slot " << i;
         exit(10);

@@ -115,36 +115,57 @@ def benchmark(root, tmp, x, profile_gpu=False):
     )
 
 
-def graph_batch(call, fn, channels, values, expected):
-    """Capture 16 independent in-place projections, then time graph replays."""
+def graph_batch(call, fn, channels, values, expected, *, packed=None, slots=16):
+    """Time 16 independent projections or packed PTX maps in a single graph."""
+    if slots not in (8, 16) or (slots != 16 and not packed):
+        raise ValueError("invalid slot count")
     count = 16
     stream, graph, instance, begin, end = (ct.c_void_p() for _ in range(5))
     call("cuStreamCreate", ct.byref(stream), 1)
-    for event in (begin, end):
+    for event in (() if packed else (begin, end)):
         call("cuEventCreate", ct.byref(event), 0)
     size = len(channels[0]) * 4
-    buffers = [ct.c_uint64(), ct.c_uint64()]
-    inputs = [a * count for a in channels]
+    buffers = [ct.c_uint64() for _ in channels]
+    inputs = [a * slots for a in channels]
     for ptr in buffers:
-        call("cuMemAlloc_v2", ct.byref(ptr), ct.c_size_t(size * count))
+        call("cuMemAlloc_v2", ct.byref(ptr), ct.c_size_t(size * slots))
+    dims = (5, 8, 1, 64, 4, 1)
+    if packed:
+        n, w, k = packed
+        if len(buffers) != 1 or size != 4 * ((k + 1) * n + w):
+            raise ValueError("invalid packed graph input")
+        dims = ((n + w - 1) // w, 1, 1, w, 1, 1)
     call("cuStreamBeginCapture_v2", stream, 0)
     for i in range(count):
-        args = [ct.c_uint64(p.value + i * size) for p in buffers] + values[2:]
+        args = [ct.c_uint64(p.value + (i % slots) * size) for p in buffers] + values[2:]
+        if packed:
+            base = args[0].value
+            args = [ct.c_uint64(base + 4 * n * j) for j in range(k + 1)] + [ct.c_int(n)]
         params = (ct.c_void_p * len(args))(*(ct.addressof(a) for a in args))
-        call("cuLaunchKernel", fn, 5, 8, 1, 64, 4, 1, 0, stream, params, None)
+        call("cuLaunchKernel", fn, *dims, 0, stream, params, None)
     call("cuStreamEndCapture", stream, ct.byref(graph))
     call("cuGraphInstantiateWithFlags", ct.byref(instance), graph, ct.c_uint64(0))
     elapsed = ct.c_float()
     host, gpu = [], []
-    for _ in range(10):
+    for _ in range(1 if packed else 10):
         for ptr, a in zip(buffers, inputs):
             call(
                 "cuMemcpyHtoD_v2",
                 ptr,
                 ct.c_void_p(a.buffer_info()[0]),
-                ct.c_size_t(size * count),
+                ct.c_size_t(size * slots),
             )
         call("cuCtxSynchronize")
+        if packed:
+            # PTX maps overwrite outputs and leave their inputs intact.
+            call("cuGraphLaunch", instance, stream)
+            call("cuStreamSynchronize", stream)
+            start = time.perf_counter_ns()
+            for _ in range(9):
+                call("cuGraphLaunch", instance, stream)
+            call("cuStreamSynchronize", stream)
+            total = (time.perf_counter_ns() - start) / 1000
+            break
         start = time.perf_counter_ns()
         call("cuEventRecord", begin, stream)
         call("cuGraphLaunch", instance, stream)
@@ -158,16 +179,18 @@ def graph_batch(call, fn, channels, values, expected):
             "cuMemcpyDtoH_v2",
             ct.c_void_p(out.buffer_info()[0]),
             ptr,
-            ct.c_size_t(size * count),
+            ct.c_size_t(size * slots),
         )
-        if out != ref * count:
+        if out.tobytes() != ref.tobytes() * slots:
             raise ValueError("CUDA graph batch differs from single launch")
         call("cuMemFree_v2", ptr)
-    for event in (begin, end):
+    for event in (() if packed else (begin, end)):
         call("cuEventDestroy_v2", event)
     call("cuGraphExecDestroy", instance)
     call("cuGraphDestroy", graph)
     call("cuStreamDestroy_v2", stream)
+    if packed:
+        return dict(dispatches=144, host_total_us=total, host_mean_us=total / 144)
     return dict(
         count=count,
         host_median_us=statistics.median(host[1:]),

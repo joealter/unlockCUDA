@@ -2,17 +2,31 @@
 
 **Free the world's GPU code.**
 
+**New in 0.3.0** · [Compile a restricted PTX kernel](experimental/ptx/README.md) to C++17, OpenCL C or Vulkan without the original CUDA source. Includes local validation and an optional NVIDIA driver comparison.
+
+**Timing note.** Earlier PTX benchmark results were unreliable because collecting timings too frequently added overhead.
+
+[Plot a working-set sweep or tune a local PTX build](experimental/ptx/README.md#measure-working-set-effects). Developers can share a reviewed GPU timing summary through GitHub. No automatic uploads.
+
 *Vibe coded in Astra by Joe Alter.*
 
 What if you could take a CUDA kernel you wrote fifteen years ago, run it on the CPU in your laptop, and then try it on another vendor's GPU without rewriting it twice?
 
 Unlock CUDA is an open-source experiment in making that possible. The goal is to preserve the work people have already put into scientific computing, graphics, simulation and machine learning.
 
-**Version 0.2.1 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, warp operations and CUDA libraries are outside this release.
+**Version 0.3.0 is a developer preview.** It translates a small subset of CUDA kernels to multithreaded C++17, OpenCL C and Vulkan compute. It handles individual kernels. Full CUDA applications, warp operations and CUDA libraries are outside this release.
 
 Type `setup` inside `./ucc` for a guided Ubuntu dependency check. Run suggested install commands yourself in a second terminal, then press Enter to recheck. Type `chat` to open the browser guide from a full checkout. Neither action installs software.
 
 Experimental [workgroup translation](experimental/README.md) supports the included 64-lane CUDA examples with shared memory and barriers via `--workgroup` for OpenCL and Vulkan.
+
+## PTX performance on a GeForce RTX 4080 SUPER
+
+![Energy and blocksum throughput on CUDA, Vulkan and OpenCL across 8 and 16 buffers. Energy throughput drops around 64 MiB on CUDA and Vulkan.](experimental/ptx/rtx4080-super.webp)
+
+At 60 MiB with eight buffers, energy processed **101.92 billion elements/s on CUDA, 99.65 on Vulkan and 76.04 on OpenCL**. At 72 MiB those rates fell to 54.74, 57.75 and 50.99. The shift near 64 MiB is consistent with cache pressure. We did not measure cache hits directly.
+
+All 48 configurations passed in each of three rounds on this card. Each host timing covers 144 dispatches and one final wait. Results depend on workload, driver and hardware. [Read the measurements and reproduce the sweep](experimental/ptx/README.md#rtx-4080-super-results).
 
 ## Need help?
 
@@ -20,7 +34,7 @@ Experimental [workgroup translation](experimental/README.md) supports the includ
 
 For conversational help with your own project, select **Use local model** and enter your model ID. This requires your own Chat Completions server at `http://127.0.0.1:8000/v1/chat/completions` and browser access from the page. If blocked, use offline help or Copy for Codex. Check the server’s logging and forwarding policies first. Chat sends project guidance, matching public sample names, your question and up to four previous exchanges. The page never runs replies.
 
-The browser console includes the same public product and version label (`unlockCUDA/0.2.1`) in the optional local model prompt and the ChatGPT and Codex handoffs. It identifies no individual or installation and triggers no separate network request.
+The browser console includes the same public product and version label (`unlockCUDA/0.3.0`) in the optional local model prompt and the ChatGPT and Codex handoffs. It identifies no individual or installation and triggers no separate network request.
 
 Throughput stays in memory. **Show session totals** lets volunteers review and manually share only reply and token counts. Token totals cover replies with both input and output counts. Replies/min divides completed replies by active request time, including server latency. Output tokens/s uses only replies reporting completion tokens and their corresponding request time. **Start over** clears the conversation and rates. No usage reports are uploaded.
 
@@ -62,6 +76,13 @@ User-reported single-dispatch medians on the same RTX 4080 SUPER at [f187806](ht
 | Stress | 1,181.73 | 6.400 | 38.464 | 54 | 35.254 |
 
 Device-local memory reduced the Vulkan timestamp interval by about 204× and 185× respectively. CUDA host latency was lower in both runs. The CUDA events bracket Python launch calls and can include submission gaps, so the device columns cannot establish a cross-API speedup. [Automatic batch verification](experimental/fluids/README.md#automatic-batch-verification) reduces submission overhead per projection.
+
+## 0.3.0 release notes
+
+- Translate a [restricted subset of PTX 8.x and 9.x](experimental/ptx/README.md) with 64-bit addressing. Guarded float32 maps target C++17, Vulkan and OpenCL. Shared exchanges require a 64-lane GPU workgroup.
+- Compare the portable reduction with the original barrier sequence and an optional Vulkan 1.1 subgroup variant.
+- [Tune a local build](experimental/ptx/README.md#tune-a-local-build) for the two bundled fixtures. Winners are saved per size and backend. The translator does not apply community results automatically.
+- The separate PTX tests cover 136 numerical comparisons on CPU and software GPU drivers plus 21 rejection cases. The standard suite still runs 414 comparisons.
 
 ## 0.2.1 release notes
 
@@ -151,7 +172,7 @@ You can inspect [a recorded run](reports/cl.json) where the first proposed edit 
 | [Experimental binary import](reports/binary.txt) | Two specific kernel patterns recovered from CUDA 12.8 fatbins and sm_80 cubins |
 | [AI adapter](reports/mock-http.json) | Mock HTTP service returned a broken shader and then a correction |
 
-The sample suite uses independent Python arithmetic. The original examples use a serial CPU reference. Comparisons with native CUDA execution and live model benchmarks are still needed. Review generated code before use. Run the optional model loop in an isolated environment because it executes generated code.
+The sample suite uses independent Python arithmetic. The original examples use a serial CPU reference. Native CUDA comparisons cover selected kernels only. Live model benchmarks remain open. Review generated code before use. Run the optional model loop in an isolated environment because it executes generated code.
 
 ## Help unlock the next kernel
 

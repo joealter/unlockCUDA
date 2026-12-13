@@ -73,7 +73,7 @@ def parse(src, *, workgroup=False):
     return name, [re.fullmatch(p, a)[1] for p, a in zip(patterns, args)], body
 
 
-def lower(src, target, w, *, workgroup=False):
+def lower(src, target, w, *, workgroup=False, local_only=False):
     if workgroup and (w != 64 or target not in ("cl", "vk")):
         raise ValueError("workgroups require 64 lanes and OpenCL or Vulkan")
     name, args, body = parse(src, workgroup=workgroup)
@@ -93,6 +93,9 @@ def lower(src, target, w, *, workgroup=False):
             if target == "cl"
             else "memoryBarrierBuffer(); barrier();"
         )
+        if local_only:
+            # Only the PTX frontend proves lane-private global access.
+            barrier = "barrier(CLK_LOCAL_MEM_FENCE);" if target == "cl" else "barrier();"
         body = re.sub(r"__syncthreads\s*\(\s*\)\s*;", barrier, body)
     n = args[-1]
     if target == "cpu":

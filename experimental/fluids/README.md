@@ -1,5 +1,7 @@
 # NVIDIA fluid diffusion and projection
 
+The fluid benchmark uses a specialized port. The [PTX timing suite](../ptx/README.md) uses separate energy and blocksum fixtures and shares the WSL launcher.
+
 The two samples contain the same `diffuseProject_k` function. This experiment counts it once. Follow the links to the exact upstream lines or fetch either source file.
 
 | NVIDIA kernel | Pinned source |

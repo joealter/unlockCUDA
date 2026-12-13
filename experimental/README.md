@@ -1,5 +1,7 @@
 # Workgroup experiments
 
+See also the [PTX translator, hardware results and build tuning](ptx/README.md) and the [fluid solver experiments](fluids/README.md).
+
 Run `python3 -S experimental/tiles.py` from the repository root with the [Linux prerequisites](../docs/guide.md). Add `cl` or `vk` to run a single backend. The harness now translates six original [CUDA inputs](cuda/) on each run, compiles the generated kernels, then compares five algorithms with Python references. The offset helper is part of the scan. Host orchestration remains manual. These are restricted examples, not ports of entire NVIDIA projects. They are separate from the 414 comparisons in the standard suite.
 
 - Matrix multiplication and transpose use 8×8 tiles, workgroup storage and barriers. The host zero-pads square inputs of sides 1, 7, 8, 9, 16, 23 and 33. Tests compare all output cells with an independent Python calculation, including padded regions.

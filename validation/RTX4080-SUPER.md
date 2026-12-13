@@ -1,5 +1,7 @@
 # GeForce RTX 4080 SUPER · Vulkan validation
 
+See the [separate PTX sweep](../experimental/ptx/README.md#rtx-4080-super-results) for CUDA, Vulkan and OpenCL throughput on this card.
+
 **138 of 138 comparisons passed across 14 kernel cases.** This is a user-reported hardware run of [Unlock CUDA 0.2.1 at eb4a172](https://github.com/joealter/unlockCUDA/commit/eb4a1726522bb8c3eb355a790c80b440ae262f2f). The table transcribes the console output. Comparison counts and final input lengths follow [the runner](check.py) and [case order](operations.json).
 
 ## Execution path

@@ -173,7 +173,7 @@ p.add_argument("source", type=Path)
 p.add_argument("-o", required=True, type=Path)
 p.add_argument("-c", action="store_true", help="emit one kernel artifact")
 p.add_argument("--width", choices=[32, 64, 128], type=int, default=64)
-p.add_argument("--version", action="version", version="Unlock CUDA 0.2.1")
+p.add_argument("--version", action="version", version="Unlock CUDA 0.3.0")
 p.add_argument(
     "--elementwise",
     action="store_true",
@@ -182,20 +182,33 @@ p.add_argument(
 p.add_argument(
     "--workgroup", action="store_true", help="experimental 64-lane shared float kernels"
 )
+p.add_argument("--ptx-baseline", action="store_true", help="Keep conservative shared-memory synchronization")
 a = p.parse_args()
+if a.ptx_baseline and a.source.suffix != ".ptx":
+    p.error("--ptx-baseline requires PTX")
 if a.workgroup and (a.width != 64 or a.elementwise or a.o.suffix == ".cpp"):
     p.error("--workgroup requires width 64, GPU output and no --elementwise")
 ext = a.o.suffix
 if ext not in (".comp", ".spv", ".cl", ".cpp"):
     p.error("choose .cpp, .cl, .comp or .spv")
 src = a.source.read_text()
-if a.elementwise:
-    src = elementwise(src)
-code = (
-    parallel(src, a.width)
-    if ext == ".cpp"
-    else lower(src, "cl" if ext == ".cl" else "vk", a.width, workgroup=a.workgroup)
-)
+if a.source.suffix == ".ptx":
+    from ptx import compile_ptx
+
+    if a.elementwise or a.workgroup:
+        p.error("CUDA source options cannot be combined with PTX")
+    try:
+        code = compile_ptx(src, {".cpp": "cpu", ".cl": "cl"}.get(ext, "vk"), a.width, optimize=not a.ptx_baseline)
+    except ValueError as error:
+        p.error(str(error))
+else:
+    if a.elementwise:
+        src = elementwise(src)
+    code = (
+        parallel(src, a.width)
+        if ext == ".cpp"
+        else lower(src, "cl" if ext == ".cl" else "vk", a.width, workgroup=a.workgroup)
+    )
 if ext == ".spv":
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "kernel.comp"

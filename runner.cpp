@@ -9,6 +9,7 @@
 #include <iostream>
 #include <vector>
 using namespace std;
+static int sweepSlots = 0;
 #ifdef CPU
 #include "reference.inc"
 #else
@@ -19,15 +20,25 @@ int main(int argc, char **argv) {
   _setmode(0, _O_BINARY);
   _setmode(1, _O_BINARY);
 #endif
+#if defined(UCC_VK_PROFILE) || defined(UCC_CL_BATCH)
+  if (argc >= 6 && (string(argv[argc-1]) == "slots8" ||
+                    string(argv[argc-1]) == "slots16")) {
+    sweepSlots = string(argv[--argc]) == "slots8" ? 8 : 16;
+  }
+#endif
 #ifdef UCC_VK_PROFILE
   if (argc == 6) {
     vkMode = argv[5];
-    if (vkMode != "first" && vkMode != "local" && vkMode != "batch16")
+    if (vkMode != "first" && vkMode != "local" && vkMode != "batch16" &&
+        vkMode != "host144" && vkMode != "shuffle144")
       return 2;
   } else
 #endif
   if (argc != 5)
     return 2;
+#ifdef UCC_VK_PROFILE
+  if (sweepSlots && vkMode != "host144" && vkMode != "shuffle144") return 2;
+#endif
   int n = atoi(argv[2]), width = atoi(argv[3]), inputs = atoi(argv[4]);
   if (n < 1 || n > 16777216 || width < 1 || width > 1024 || inputs < 1 ||
       inputs > 2)
