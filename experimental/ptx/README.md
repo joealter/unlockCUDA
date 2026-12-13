@@ -81,3 +81,17 @@ Both are medians per dispatch over nine batches after one warmup. All final
 slots must agree, including guard bytes. These queue costs differ from CUDA
 graph replay and Vulkan command buffer reuse. Compare these implementations
 on the same hardware, without inferring general API performance.
+
+### Repeated runs
+
+    bash experimental/fluids/profile-wsl.sh --ptx --opencl --rounds 25 --report "ptx-long-$(date +%s).json"
+
+Each round repeats all four cases with identical seeded inputs and checks
+the final buffers. The report retains each round. The console gives the
+median and [minimum, maximum] of round GPU medians in microseconds per
+dispatch, median host time and median of paired throughput ratios.
+OpenCL event time averages the 16 start-to-end intervals within a batch.
+Gap time divides the uncovered span by 16. Separate medians need not add
+exactly. Recording every event can affect timings. Compare within this run.
+This tests repeatability across fresh launches with pauses for setup and
+validation. It does not impose continuous GPU load.
