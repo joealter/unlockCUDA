@@ -161,11 +161,13 @@ def main():
         payload = x + array("f", [math.nan]) * (n + 64)
         timings = {}
         outputs = {}
-        for policy in (["first", "local"] if args.profile_gpu else [None]):
+        for policy in (["first", "local", "batch16"] if args.profile_gpu else [None]):
             cmd = [exe, shader, str(n), "64", "1"]
             if policy:
                 cmd.append(policy)
             raw, device = command(cmd, payload.tobytes())
+            if policy == "batch16":
+                print("Vulkan batch of 16, microseconds per projection")
             print(device)
             result = array("f", raw)
             if (
@@ -200,7 +202,7 @@ def main():
                     errors=metrics.copy(),
                 )
         if timings:
-            if timings["first"]["device"] != timings["local"]["device"]:
+            if len({trial["device"] for trial in timings.values()}) != 1:
                 raise ValueError("device changed")
             metrics["vulkan"] = timings
         if args.compare_cuda:
@@ -218,9 +220,25 @@ def main():
             stats["max_backend_difference"] = delta
             metrics["native_cuda"] = stats
             print("Native CUDA", stats)
+            if args.profile_gpu:
+                for label, row in [
+                    ("Vulkan", timings["batch16"]),
+                    ("CUDA", stats["batch16"]),
+                ]:
+                    print(
+                        label,
+                        "batch16 us/projection: GPU",
+                        row["gpu_median_us"],
+                        "host",
+                        row["host_median_us"],
+                    )
             if backend == "vk":
                 print(
-                    "Vulkan submit/wait median (us)",
+                    (
+                        "Vulkan host median (us per projection, batch of 16)"
+                        if args.profile_gpu
+                        else "Vulkan submit/wait median (us)"
+                    ),
                     float(device.splitlines()[-1].split("\t")[-1]),
                 )
         if args.report:

@@ -45,6 +45,12 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   VkQueue q;
   vkGetDeviceQueue(dev, family, 0, &q);
   VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+  const size_t single = bytes;
+  const uint32_t batch = vkMode == "batch16" ? 16 : 1;
+  if (batch > 1 && (bytes != (2 * 526336 + 64) * sizeof(float) ||
+                    bytes % props.limits.minStorageBufferOffsetAlignment))
+    exit(9);
+  bytes *= batch;
   bi.size = bytes;
   bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
   if (!vkMode.empty())
@@ -87,9 +93,10 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   VK(vkBindBufferMemory(dev, buf, memory, 0));
   void *mapped;
   VK(vkMapMemory(dev, memory, 0, bytes, 0, &mapped));
-  memcpy(mapped, data, bytes);
+  for (uint32_t i=0; i<batch; ++i)
+    memcpy(static_cast<char *>(mapped) + single*i, data, single);
   // For profiling, stage into a separate local buffer if no local mapping exists.
-  const bool staged = vkMode == "local" &&
+  const bool staged = (vkMode == "local" || batch > 1) &&
       !(mem.memoryTypes[idx].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
   VkBuffer staging = VK_NULL_HANDLE;
   VkDeviceMemory localMemory = VK_NULL_HANDLE;
@@ -111,7 +118,8 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
     VK(vkBindBufferMemory(dev, buf, localMemory, 0));
   }
   auto stage = VK_SHADER_STAGE_COMPUTE_BIT;
-  auto storage = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+  auto storage = batch > 1 ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC
+                           : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
   VkDescriptorSetLayoutBinding binding{0, storage, 1, stage, nullptr};
   VkDescriptorSetLayoutCreateInfo li{
       VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
@@ -132,7 +140,7 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   sa.pSetLayouts = &layout;
   VkDescriptorSet set;
   VK(vkAllocateDescriptorSets(dev, &sa, &set));
-  VkDescriptorBufferInfo info{buf, 0, bytes};
+  VkDescriptorBufferInfo info{buf, 0, single};
   VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
   write.dstSet = set;
   write.descriptorCount = 1;
@@ -214,10 +222,17 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   if (queries) vkCmdResetQueryPool(cb, queries, 0, 2);
   auto point = VK_PIPELINE_BIND_POINT_COMPUTE;
   vkCmdBindPipeline(cb, point, pipeline);
-  vkCmdBindDescriptorSets(cb, point, pipelineLayout, 0, 1, &set, 0, nullptr);
+  if (batch == 1)
+    vkCmdBindDescriptorSets(cb, point, pipelineLayout, 0, 1, &set, 0, nullptr);
   vkCmdPushConstants(cb, pipelineLayout, stage, 0, 4, &n);
   if (queries) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries, 0);
-  vkCmdDispatch(cb, (n + w - 1) / w, 1, 1);
+  for (uint32_t i=0; i<batch; ++i) {
+    if (batch > 1) {
+      uint32_t offset = uint32_t(i * single);
+      vkCmdBindDescriptorSets(cb, point, pipelineLayout, 0, 1, &set, 1, &offset);
+    }
+    vkCmdDispatch(cb, (n + w - 1) / w, 1, 1);
+  }
   if (queries) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries, 1);
   VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
   barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
@@ -251,21 +266,27 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   }
   if (!vkMode.empty()) {
     if (staged) transfer(false);
-    memcpy(data, mapped, bytes);
+    memcpy(data, mapped, single);
+    for (uint32_t i=1; i<batch; ++i) {
+      if (memcmp(data, static_cast<char *>(mapped) + single*i, single)) {
+        cerr << "Mismatch in Vulkan batch slot " << i;
+        exit(10);
+      }
+    }
     cerr << "Vulkan policy=" << vkMode << " type=" << idx
          << " device_local=" << bool(mem.memoryTypes[idx].propertyFlags &
                                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
          << " staged=" << staged << " gpu_median_us=";
     if (queries) {
       sort(gpuTimes.begin() + 1, gpuTimes.end());
-      cerr << gpuTimes[gpuTimes.size()/2];
+      cerr << gpuTimes[gpuTimes.size()/2] / batch;
       vkDestroyQueryPool(dev, queries, nullptr);
     } else cerr << "unavailable";
     cerr << endl;
   }
   sort(times.begin() + 1, times.end());
   cerr << props.deviceName << " " << props.driverVersion << "\t"
-       << times[times.size() / 2] << endl;
+       << times[times.size() / 2] / batch << endl;
   vkDestroyCommandPool(dev, cp, nullptr);
   vkDestroyPipeline(dev, pipeline, nullptr);
   vkDestroyShaderModule(dev, module, nullptr);

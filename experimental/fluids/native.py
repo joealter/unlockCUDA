@@ -52,6 +52,7 @@ def benchmark(root, tmp, x, profile_gpu=False):
     for i, a in enumerate(channels):
         a[::2] = x[2 * i :: 4]
         a[1::2] = x[2 * i + 1 :: 4]
+    originals = [a[:] for a in channels]
     size = ct.c_size_t(len(channels[0]) * 4)
     ptrs = [ct.c_uint64(), ct.c_uint64()]
     for ptr in ptrs:
@@ -102,6 +103,8 @@ def benchmark(root, tmp, x, profile_gpu=False):
         y[2 * i :: 4] = a[::2]
         y[2 * i + 1 :: 4] = a[1::2]
         call("cuMemFree_v2", ptr)
+    if profile_gpu:
+        event_stats["batch16"] = graph_batch(call, fn, originals, values, channels)
     call("cuModuleUnload", module)
     call("cuDevicePrimaryCtxRelease_v2", dev)
     return y, dict(
@@ -109,4 +112,66 @@ def benchmark(root, tmp, x, profile_gpu=False):
         host_median_us=statistics.median(times[1:]),
         samples_us=times[1:],
         **event_stats,
+    )
+
+
+def graph_batch(call, fn, channels, values, expected):
+    """Capture 16 independent in-place projections, then time graph replays."""
+    count = 16
+    stream, graph, instance, begin, end = (ct.c_void_p() for _ in range(5))
+    call("cuStreamCreate", ct.byref(stream), 1)
+    for event in (begin, end):
+        call("cuEventCreate", ct.byref(event), 0)
+    size = len(channels[0]) * 4
+    buffers = [ct.c_uint64(), ct.c_uint64()]
+    inputs = [a * count for a in channels]
+    for ptr in buffers:
+        call("cuMemAlloc_v2", ct.byref(ptr), ct.c_size_t(size * count))
+    call("cuStreamBeginCapture_v2", stream, 0)
+    for i in range(count):
+        args = [ct.c_uint64(p.value + i * size) for p in buffers] + values[2:]
+        params = (ct.c_void_p * len(args))(*(ct.addressof(a) for a in args))
+        call("cuLaunchKernel", fn, 5, 8, 1, 64, 4, 1, 0, stream, params, None)
+    call("cuStreamEndCapture", stream, ct.byref(graph))
+    call("cuGraphInstantiateWithFlags", ct.byref(instance), graph, ct.c_uint64(0))
+    elapsed = ct.c_float()
+    host, gpu = [], []
+    for _ in range(10):
+        for ptr, a in zip(buffers, inputs):
+            call(
+                "cuMemcpyHtoD_v2",
+                ptr,
+                ct.c_void_p(a.buffer_info()[0]),
+                ct.c_size_t(size * count),
+            )
+        call("cuCtxSynchronize")
+        start = time.perf_counter_ns()
+        call("cuEventRecord", begin, stream)
+        call("cuGraphLaunch", instance, stream)
+        call("cuEventRecord", end, stream)
+        call("cuEventSynchronize", end)
+        host.append((time.perf_counter_ns() - start) / 1000 / count)
+        call("cuEventElapsedTime", ct.byref(elapsed), begin, end)
+        gpu.append(elapsed.value * 1000 / count)
+    for ptr, out, ref in zip(buffers, inputs, expected):
+        call(
+            "cuMemcpyDtoH_v2",
+            ct.c_void_p(out.buffer_info()[0]),
+            ptr,
+            ct.c_size_t(size * count),
+        )
+        if out != ref * count:
+            raise ValueError("CUDA graph batch differs from single launch")
+        call("cuMemFree_v2", ptr)
+    for event in (begin, end):
+        call("cuEventDestroy_v2", event)
+    call("cuGraphExecDestroy", instance)
+    call("cuGraphDestroy", graph)
+    call("cuStreamDestroy_v2", stream)
+    return dict(
+        count=count,
+        host_median_us=statistics.median(host[1:]),
+        gpu_median_us=statistics.median(gpu[1:]),
+        gpu_samples_us=gpu[1:],
+        host_samples_us=host[1:],
     )

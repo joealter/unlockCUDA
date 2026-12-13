@@ -41,6 +41,17 @@ These original host timings predate the [memory and timestamp experiment](experi
 
 The [three-step headless solver](experimental/fluids/README.md#headless-solver) also passed on this card using Vulkan against a separate CPU reference, plus software Vulkan and OpenCL. The native CUDA comparison covers projection alone.
 
+#### Memory placement experiment
+
+User-reported single-dispatch medians on the same RTX 4080 SUPER at [f187806](https://github.com/joealter/unlockCUDA/commit/f1878060ce9d93f773a30c4f8f2308d8bb91697e), in microseconds. The original policy selected non-local memory type 2. The preferred policy selected directly mapped device-local type 4. Both passed numerical checks.
+
+| Profile | Vulkan GPU first-fit | Vulkan GPU local | CUDA event interval | Vulkan host local | CUDA host |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 1,235.65 | 6.048 | 40.224 | 50 | 40.032 |
+| Stress | 1,181.73 | 6.400 | 38.464 | 54 | 35.254 |
+
+Device-local memory reduced the Vulkan timestamp interval by about 204× and 185× respectively. CUDA host latency was lower in both runs. The CUDA events bracket Python launch calls and can include submission gaps, so the device columns cannot establish a cross-API speedup. [Automatic batch verification](experimental/fluids/README.md#automatic-batch-verification) reduces submission overhead per projection.
+
 ## 0.2.1 release notes
 
 [Explore the NVIDIA sample catalog](validation/README.md) · [OpenCL](validation/OpenCL/) · [Vulkan](validation/Vulkan/) · [Known blockers](validation/BLOCKERS.md)
