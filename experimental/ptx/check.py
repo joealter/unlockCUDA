@@ -89,9 +89,9 @@ def rejection_tests():
     print("PASS 21 rejection cases")
 
 
-def suite(k, formula):
+def suite(k, formula, lengths=LENGTHS):
     rng = random.Random(19)
-    for n in LENGTHS:
+    for n in lengths:
         a, b = ([rng.randint(-64, 64) / 8 for _ in range(n)] for _ in range(2))
         inputs = a + b if k == 2 else a
         if formula is None:

@@ -47,7 +47,7 @@ void execute(float *data, size_t bytes, int n, int w, const string &code) {
   VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
   const size_t single = bytes;
   const uint32_t batch = vkMode == "batch16" ? 16 : 1;
-  if (batch > 1 && (bytes != (2 * 526336 + 64) * sizeof(float) ||
+  if (batch > 1 && (bytes > 8 * 1024 * 1024 || n < 65536 ||
                     bytes % props.limits.minStorageBufferOffsetAlignment))
     exit(9);
   bytes *= batch;

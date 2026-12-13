@@ -16,7 +16,16 @@ from unlock import command
 
 def inspect(text):
     clean = re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
-    print("Parameters:", re.findall(r"\.param\s+\.(\w+)", clean.split("{", 1)[0]))
+    signature = clean.split("{", 1)[0]
+    params = re.findall(r"\.param\s+\.(\w+)", signature)
+    print("Header directives:", re.findall(r"(?m)^\s*(\.\w+)", signature))
+    print("Parameters:", params)
+    if len(params) not in (3, 4) or "f32" in params:
+        print(
+            "ABI blocker: expected one or two input pointers, one output pointer and u32 length."
+        )
+    if clean.count("{") > 1:
+        print("Structure blocker: nested scopes or multiple bodies.")
     body = clean.split("{", 1)[1]
     print(
         "Coordinates:",
@@ -24,6 +33,12 @@ def inspect(text):
     )
     ops = Counter(re.findall(r"(?m)^\s*(?:@!?%\w+\s+)?([a-z]\w*(?:\.\w+)*)\b", body))
     print("Instruction counts:", dict(sorted(ops.items())))
+    if re.search(r"%(?:ctaid|tid|ntid)\.[yz]", body):
+        print("Grid blocker: only x coordinates supported.")
+    if any(".v2." in op for op in ops):
+        print("Memory blocker: paired vector transfers unsupported.")
+    if "rcp.rn.f32" in ops:
+        print("Arithmetic blocker: rounded reciprocal unsupported.")
     try:
         lift(text)
     except ValueError as e:

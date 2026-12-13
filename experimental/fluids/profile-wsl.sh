@@ -20,4 +20,9 @@ exec "$(dirname "$0")/profile.exe" "$shader" "${@:2}"
 BRIDGE
 chmod +x "$tmp/bridge"
 export UCC_VK_RUNNER="$tmp/bridge"
+if [[ ${1:-} == --ptx ]]; then
+    shift
+    python3 -S experimental/ptx/benchmark.py "$@"
+    exit 0
+fi
 python3 -S experimental/fluids/check.py vk --profile-gpu --compare-cuda "$@"

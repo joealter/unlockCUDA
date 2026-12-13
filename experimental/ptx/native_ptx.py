@@ -5,7 +5,7 @@ import ctypes as ct
 import math
 
 
-def check_energy(text, cases, symbol=b"energy"):
+def check_energy(text, cases, symbol=b"energy", batch=None):
     cuda = ct.CDLL("libcuda.so.1")
 
     def call(name, *args):
@@ -55,6 +55,12 @@ def check_energy(text, cases, symbol=b"energy"):
                 call("cuMemcpyDtoH_v2", host, ptr, size)
                 if buf[:-w] != ref[:-w] or not all(map(math.isnan, buf[-w:])):
                     raise ValueError(f"native PTX mismatch at n={n}")
+                if batch:
+                    stats = batch(
+                        call, fn, [array("f", raw)], [], [buf], packed=(n, w, k)
+                    )
+                    stats["device"] = name.value.decode()
+                    return stats
             finally:
                 call("cuMemFree_v2", ptr)
         print(

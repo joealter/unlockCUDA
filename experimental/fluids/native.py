@@ -115,23 +115,32 @@ def benchmark(root, tmp, x, profile_gpu=False):
     )
 
 
-def graph_batch(call, fn, channels, values, expected):
-    """Capture 16 independent in-place projections, then time graph replays."""
+def graph_batch(call, fn, channels, values, expected, *, packed=None):
+    """Time 16 independent projections or packed PTX maps in a single graph."""
     count = 16
     stream, graph, instance, begin, end = (ct.c_void_p() for _ in range(5))
     call("cuStreamCreate", ct.byref(stream), 1)
     for event in (begin, end):
         call("cuEventCreate", ct.byref(event), 0)
     size = len(channels[0]) * 4
-    buffers = [ct.c_uint64(), ct.c_uint64()]
+    buffers = [ct.c_uint64() for _ in channels]
     inputs = [a * count for a in channels]
     for ptr in buffers:
         call("cuMemAlloc_v2", ct.byref(ptr), ct.c_size_t(size * count))
+    dims = (5, 8, 1, 64, 4, 1)
+    if packed:
+        n, w, k = packed
+        if len(buffers) != 1 or size != 4 * ((k + 1) * n + w):
+            raise ValueError("invalid packed graph input")
+        dims = ((n + w - 1) // w, 1, 1, w, 1, 1)
     call("cuStreamBeginCapture_v2", stream, 0)
     for i in range(count):
         args = [ct.c_uint64(p.value + i * size) for p in buffers] + values[2:]
+        if packed:
+            base = args[0].value
+            args = [ct.c_uint64(base + 4 * n * j) for j in range(k + 1)] + [ct.c_int(n)]
         params = (ct.c_void_p * len(args))(*(ct.addressof(a) for a in args))
-        call("cuLaunchKernel", fn, 5, 8, 1, 64, 4, 1, 0, stream, params, None)
+        call("cuLaunchKernel", fn, *dims, 0, stream, params, None)
     call("cuStreamEndCapture", stream, ct.byref(graph))
     call("cuGraphInstantiateWithFlags", ct.byref(instance), graph, ct.c_uint64(0))
     elapsed = ct.c_float()
@@ -160,7 +169,7 @@ def graph_batch(call, fn, channels, values, expected):
             ptr,
             ct.c_size_t(size * count),
         )
-        if out != ref * count:
+        if out.tobytes() != ref.tobytes() * count:
             raise ValueError("CUDA graph batch differs from single launch")
         call("cuMemFree_v2", ptr)
     for event in (begin, end):

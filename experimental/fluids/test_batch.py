@@ -42,6 +42,37 @@ class Batch(unittest.TestCase):
             [array("f", [2, 3]), array("f", [4, 5])],
         )
 
+    def test_packed(self):
+        for k in (1, 2):
+            n, w = 64, 64
+            raw = array("f", [1] * (k * n) + [float("nan")] * (n + w))
+            ref = raw[:]
+            ref[k * n : (k + 1) * n] = array("f", [3] * n)
+            slots = []
+            buffers = []
+
+            def driver(op, *args):
+                if op == "cuMemAlloc_v2":
+                    buffers.append(ct.create_string_buffer(args[1].value))
+                    args[0]._obj.value = ct.addressof(buffers[0])
+                elif op == "cuMemcpyHtoD_v2":
+                    ct.memmove(args[0].value, args[1], args[2].value)
+                elif op == "cuLaunchKernel":
+                    self.assertEqual(args[1:7], (1, 1, 1, 64, 1, 1))
+                    self.assertEqual(ct.c_int.from_address(args[-2][-1]).value, n)
+                    base = ct.addressof(buffers[0]) + len(slots) * len(raw) * 4
+                    ptrs = [ct.c_uint64.from_address(p).value for p in args[-2][:-1]]
+                    self.assertEqual(ptrs, [base + 4 * n * i for i in range(k + 1)])
+                    slots.append(ptrs[-1])
+                elif op == "cuGraphLaunch":
+                    for dest in slots:
+                        for j in range(n):
+                            ct.c_float.from_address(dest + 4 * j).value = 3
+                elif op == "cuMemcpyDtoH_v2":
+                    ct.memmove(args[0], args[1].value, args[2].value)
+
+            graph_batch(driver, None, [raw], [], [ref], packed=(n, w, k))
+
     def test_replay(self):
         result = self.trial()
         self.assertEqual(result["gpu_samples_us"], [125 / 16] * 9)
