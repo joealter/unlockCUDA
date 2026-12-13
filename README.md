@@ -31,6 +31,26 @@ python3 -S validation/check.py cl    # OpenCL only
 python3 -S validation/check.py vk    # Vulkan only
 ```
 
+## Optional AI tuning on your own machine
+
+**Validation above uses zero model tokens.** For AI-assisted optimization, the batch runner tries improvements to all 14 implemented cases on OpenCL and Vulkan. It starts from the translated kernels. The 200 pending projects have no runnable ports yet.
+
+1. Start a local model server exposing Chat Completions at `http://127.0.0.1:8000/v1/chat/completions`. Set `LOCAL_MODEL` to the model ID shown by your server. A fully local model uses your hardware without a hosted token bill.
+2. Preview the request count. The default preview sends nothing. Try one kernel first, then run the full batch if the results look useful.
+
+```sh
+python3 -S validation/tune.py
+export LOCAL_MODEL='your-loaded-model-id'
+python3 -S validation/tune.py --target cl --limit 1 --run --max-requests 1 --out ai-test/first
+python3 -S validation/tune.py --run --max-requests 28 --out ai-test/all
+```
+
+Each model round costs one request per case per backend. For example, `--rounds 2` on both backends plans 56 requests. Each invocation needs a fresh output directory. Check each report.json for failures and timings. Candidate zero is the original translation. The runner keeps the fastest passing source as best.cl or best.comp and leaves the repository's ports unchanged.
+
+**Hosted inference is optional.** If your local gateway forwards requests to a paid provider, configure credentials and a spending limit at that gateway first. You pay your provider for tokens. The request limit applies per command and cannot cap dollars, token counts or upstream retries. The gateway receives translated source, device information, timings, prior candidates and errors. Keep secrets out of the checkout and reports.
+
+Use an isolated machine. The runner compiles and executes generated kernels automatically. The local adapter was tested with a mock server, and model quality and performance vary.
+
 ## Try it on a CPU
 
 From the project directory on Linux, translate [vector addition](add.cu) and compile it into a shared library. You'll need Python 3 and a C++17 compiler. No GPU, CUDA toolkit, Python packages or AI account required.

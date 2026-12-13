@@ -21,7 +21,15 @@ request = urllib.request.Request(
     data=json.dumps(payload).encode(),
     headers={"Content-Type": "application/json"},
 )
-with urllib.request.urlopen(request, timeout=55) as reply:
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+with opener.open(request, timeout=55) as reply:
     code = json.load(reply)["choices"][0]["message"]["content"].strip()
 if code.startswith("```"):
     code = code.split("\n", 1)[1].rsplit("```", 1)[0]
