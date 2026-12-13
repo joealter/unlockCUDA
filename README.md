@@ -30,6 +30,17 @@ The separate workgroup suite passed 70 size/backend checks across tiled matrix m
 
 ### GeForce RTX 4080 SUPER · fluidsGL projection
 
+**Batched Vulkan reached 95.8% of native CUDA GPU throughput at baseline and 96.7% at 64× input amplitude.** Both profiles passed numerical checks. These user-reported measurements at [621dd32](https://github.com/joealter/unlockCUDA/commit/621dd322d0788ff560a83360e64e9277b95aabe0) cover one specialized projection kernel on one card. They do not measure full simulation performance.
+
+| Profile | Vulkan GPU µs | CUDA GPU µs | Vulkan host µs | CUDA host µs | Max absolute difference |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 5.076 | 4.864 | 7.875 | 7.490 | 2.38e-7 |
+| Stress | 5.094 | 4.928 | 8.063 | 7.315 | 9.54e-6 |
+
+Times are medians per projection across nine warmed batches of 16 independent projections, each covering 131,584 spectral bins. Relative throughput is CUDA GPU time divided by Vulkan GPU time. Stress changes the seed and amplitude while keeping the grid and operation count fixed. Windows Vulkan used device-local memory and a single command buffer. CUDA under WSL used a single-stream graph. [Reproduce the comparison](experimental/fluids/README.md#gpu-timestamps-and-memory-comparison).
+
+#### Earlier single-dispatch results
+
 User-reported at [20c8bff](https://github.com/joealter/unlockCUDA/commit/20c8bffb4d6e94840aa9e9ca614e79578227f406) on Windows Vulkan via a WSL bridge and native CUDA 13.3 under WSL. Both backends agreed within tolerance across 131,584 spectral bins per profile.
 
 | Profile | Vulkan submit + wait, median µs | CUDA launch + sync, median µs | Max absolute Vulkan–CUDA difference | Tolerance |
