@@ -1,5 +1,7 @@
-name: cuBot Discussion pilot
+name: cuBot Discussion and Issue pilot
 on:
+  issue_comment:
+    types: [created, edited]
   discussion_comment:
     types: [created, edited]
 permissions:
@@ -13,7 +15,8 @@ jobs:
       github.actor == github.event.comment.user.login &&
       github.event.comment.user.type == 'User' &&
       (vars.CUBOT_MODE == 'community' || (vars.CUBOT_MODE == 'owner' && github.actor == 'joealter')) &&
-      github.event.discussion.number == 5 &&
+      ((github.event_name == 'discussion_comment' && github.event.discussion.number == 5) ||
+       (github.event_name == 'issue_comment' && github.event.issue.number == 18 && !github.event.issue.pull_request)) &&
       (startsWith(github.event.comment.body, '@cuBot ') || startsWith(github.event.comment.body, '@unlockcuda-cubot ') || startsWith(github.event.comment.body, '@unlockcuda-cubot[bot] ')) &&
       github.run_attempt == '1'
     runs-on: ubuntu-latest
@@ -38,9 +41,13 @@ jobs:
           author = comment['user']['login']
           mode = os.environ['MODE']
           mention = re.compile(r'^@(?:cubot|unlockcuda-cubot(?:\[bot\])?) +', re.I)
+          issue = event.get('issue')
+          if issue is not None and (issue.get('id') != 6986073872 or issue.get('number') != 18
+                                    or 'pull_request' in issue or issue.get('locked') or issue.get('state') != 'open'):
+              raise SystemExit(0)
           if (mode not in ('owner','community') or (mode == 'owner' and author != 'joealter')
                   or event['action'] not in ('created','edited') or event['repository']['full_name'] != 'joealter/unlockCUDA'
-                  or event['discussion']['number'] != 5
+                  or (not issue and event.get('discussion', {}).get('number') != 5)
                   or comment['user']['type'] != 'User'
                   or not mention.match(comment['body'])):
               raise SystemExit(0)
@@ -53,7 +60,8 @@ jobs:
               raise SystemExit('Use a public question of 1 to 1500 characters')
           actions_key = os.environ.pop('ACTIONS_KEY')
           ai_key = os.environ.pop('AI_KEY')
-          if not ai_key:
+          ping = bool(issue) and question.lower() == 'ping'
+          if not ai_key and not ping:
               raise SystemExit('Missing CUBOT_OPENAI_KEY')
           key = os.environ.pop('KEY')
           if os.environ['APP_ID'] != '6199857' or not key:
@@ -74,8 +82,9 @@ jobs:
               app = json.load(response)
           if app['app_id'] != 6199857 or app['repository_selection'] != 'selected' or app.get('suspended_at'):
               raise SystemExit('Check cuBot installation and repository selection')
-          if app['permissions'].get('discussions') != 'write':
-              raise SystemExit('Missing discussion write permission')
+          scope = 'issues' if issue else 'discussions'
+          if app['permissions'].get(scope) != 'write':
+              raise SystemExit('Missing thread write permission')
 
           def post(path, payload, bearer):
               req = urllib.request.Request('https://api.github.com/' + path,
@@ -85,7 +94,7 @@ jobs:
                   return json.load(response)
 
           access = post(f"app/installations/{int(app['id'])}/access_tokens",
-              {'repositories':['unlockCUDA'], 'permissions':{'discussions':'write'}}, token)['token']
+              {'repositories':['unlockCUDA'], 'permissions':{scope:'write'}}, token)['token']
           def graphql(query, **variables):
               result = post('graphql', dict(query=query, variables=variables), access)
               if result.get('errors'):
@@ -94,49 +103,83 @@ jobs:
 
 
           # Check the live comment before transmitting anything to the model.
-          check = graphql("""query($id:ID!) {
-            node(id:$id) { ... on DiscussionComment {
-              body author { login } isMinimized replyTo {
-                id url body author { login } isMinimized createdAt lastEditedAt
-              } discussion { id locked }
-            } }
-          }""", id=comment['node_id'])['node']
-          if (not check or check.get('isMinimized') or check['discussion']['locked']
-                  or check['discussion']['id'] != event['discussion']['node_id']
-                  or (check['author'] or {}).get('login') != author
-                  or check['body'] != comment['body']):
-              raise SystemExit(0)
-          marker = '<!-- cubot-answer-%d -->' % int(comment['id'])
-          parent = (check['replyTo'] or {}).get('id') or comment['node_id']
-          rows = [check['replyTo']] if check['replyTo'] else []
-          cursor = None
-          while True:
-              page = graphql("""query($id:ID!, $cursor:String) {
-                node(id:$id) { ... on DiscussionComment {
-                  replies(first:100, after:$cursor) {
-                    nodes { id url body author { login } isMinimized createdAt lastEditedAt }
-                    pageInfo { hasNextPage endCursor }
-                  }
-                } }
-              }""", id=parent, cursor=cursor)['node']['replies']
-              if any((r['author'] or {}).get('login','').lower() == 'unlockcuda-cubot[bot]'
-                     and marker in r['body'] for r in page['nodes']):
-                  print('Already answered')
+          if issue:
+              marker = '<!-- cubot-answer-%d -->' % int(comment['id'])
+              base = 'repos/joealter/unlockCUDA/issues/18/comments'
+              def publish_issue(body):
+                  sent = post(base, {'body': body}, access)
+                  print('Published', sent['html_url'])
+              rows = []
+              found = False
+              for number in range(1, 11):
+                  req = urllib.request.Request(f'https://api.github.com/{base}?per_page=100&page={number}')
+                  req.add_unredirected_header('Authorization', 'Bearer ' + access)
+                  with urllib.request.urlopen(req, timeout=12) as response:
+                      page = json.load(response)
+                  for item in page:
+                      user = item.get('user') or {}
+                      text = item.get('body') or ''
+                      if item['id'] == comment['id']:
+                          found = text == comment['body'] and user.get('login') == author
+                      if user.get('login','').lower() == 'unlockcuda-cubot[bot]' and marker in text:
+                          print('Already answered')
+                          raise SystemExit(0)
+                      rows.append(dict(author=user, body=text, url=item['html_url'],
+                                       createdAt=item['created_at'], lastEditedAt=item['updated_at']
+                                       if item['updated_at'] != item['created_at'] else None))
+                  if len(page) < 100:
+                      break
+              else:
+                  raise SystemExit('Issue history too long to verify')
+              if not found:
                   raise SystemExit(0)
-              rows.extend(page['nodes'])
-              if not page['pageInfo']['hasNextPage']:
-                  break
-              cursor = page['pageInfo']['endCursor']
+              if ping:
+                  publish_issue(f"🤖 Pong! [Your test](https://github.com/joealter/unlockCUDA/issues/18#issuecomment-{int(comment['id'])}) arrived. Did this appear without refreshing?\n\n" + marker)
+                  raise SystemExit(0)
+          else:
+              check = graphql("""query($id:ID!) {
+                node(id:$id) { ... on DiscussionComment {
+                  body author { login } isMinimized replyTo {
+                    id url body author { login } isMinimized createdAt lastEditedAt
+                  } discussion { id locked }
+                } }
+              }""", id=comment['node_id'])['node']
+              if (not check or check.get('isMinimized') or check['discussion']['locked']
+                      or check['discussion']['id'] != event['discussion']['node_id']
+                      or (check['author'] or {}).get('login') != author
+                      or check['body'] != comment['body']):
+                  raise SystemExit(0)
+              marker = '<!-- cubot-answer-%d -->' % int(comment['id'])
+              parent = (check['replyTo'] or {}).get('id') or comment['node_id']
+              rows = [check['replyTo']] if check['replyTo'] else []
+              cursor = None
+              while True:
+                  page = graphql("""query($id:ID!, $cursor:String) {
+                    node(id:$id) { ... on DiscussionComment {
+                      replies(first:100, after:$cursor) {
+                        nodes { id url body author { login } isMinimized createdAt lastEditedAt }
+                        pageInfo { hasNextPage endCursor }
+                      }
+                    } }
+                  }""", id=parent, cursor=cursor)['node']['replies']
+                  if any((r['author'] or {}).get('login','').lower() == 'unlockcuda-cubot[bot]'
+                         and marker in r['body'] for r in page['nodes']):
+                      print('Already answered')
+                      raise SystemExit(0)
+                  rows.extend(page['nodes'])
+                  if not page['pageInfo']['hasNextPage']:
+                      break
+                  cursor = page['pageInfo']['endCursor']
 
           # Rebuild only public, bot-directed pairs from this root. No persistent store.
-          recap = bool(re.match(r'(?i)^recap\b', question))
+          recap = not issue and bool(re.match(r'(?i)^recap\b', question))
           questions, turns = {}, []
           for row in rows:
               if row.get('isMinimized') or not row.get('url'):
                   continue
               who = (row['author'] or {}).get('login', '')
               text = row['body']
-              cid = int(row['url'].rsplit('#discussioncomment-', 1)[-1])
+              cid = int(row['url'].rsplit('#issuecomment-' if issue else '#discussioncomment-', 1)[-1])
               if cid >= int(comment['id']):
                   continue
               if mention.match(text) and (who == author or recap) and who:
@@ -326,6 +369,10 @@ jobs:
                   + '\n\n' + marker)
           if banter:
               body = reference + ' · **cuBot 🤖 · AI**\n\n    ' + answer + '\n\n' + marker
+          if issue:
+              body = body.replace('/discussions/5#discussioncomment-', '/issues/18#issuecomment-', 1)
+              publish_issue(body)
+              raise SystemExit(0)
           sent = graphql("""mutation($id:ID!, $parent:ID!, $body:String!) {
             addDiscussionComment(input:{discussionId:$id,replyToId:$parent,body:$body}) {
               comment { url }
