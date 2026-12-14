@@ -208,6 +208,8 @@ def main(argv):
     targets = parser.add_mutually_exclusive_group()
     targets.add_argument('--target', choices=('cpu','opencl','vulkan'), default='vulkan')
     targets.add_argument('--all', action='store_const', dest='target', const='all')
+    parser.add_argument('--dependency-root', type=Path, action='append',default=[],
+                        help='additional import/include root for --trace, repeatable')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--architecture',help='trace a registered TensorRT model class')
     modes.add_argument('--trace', metavar='ENTRY', help='trace local dependencies without running code')
@@ -215,6 +217,14 @@ def main(argv):
     modes.add_argument('--build', action='store_true', help='compile generated files from trusted sources')
     args = parser.parse_args(argv)
     root = args.root.resolve()
+    if args.dependency_root and args.trace is None:
+        parser.error('--dependency-root requires --trace')
+    deps = []
+    for folder in args.dependency_root:
+        folder = folder.resolve()
+        if not folder.is_dir() or folder == folder.parent:
+            parser.error('choose an existing dependency directory')
+        deps.append((folder,inventory(folder)))
     if not root.is_dir():
         parser.error('expected a project directory')
     scan = args.scan or args.trace is not None or args.architecture is not None
@@ -243,11 +253,11 @@ def main(argv):
         import crawl
         try:
             graph = (crawl.architecture_trace(root,data,args.architecture) if args.architecture is not None
-                     else crawl.trace(root,data,args.trace))
+                     else crawl.trace(root,data,args.trace,deps))
         except ValueError as exc:
             parser.error(str(exc))
         print(json.dumps(graph,indent=2))
-        return int(bool(data['errors'] or any(n['blockers'] for n in graph['nodes'].values())))
+        return int(bool(graph.get('scan_errors',data['errors']) or any(n['blockers'] for n in graph['nodes'].values())))
     if scan:
         print(json.dumps(data, indent=2))
         return int(bool(data['errors']))

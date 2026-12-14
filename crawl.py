@@ -5,10 +5,23 @@ import posixpath
 import re
 
 
-def trace(root, data, entry):
+def trace(root, data, entry, dependencies=()):
     rows = {r['path']:r for r in data['files']}
+    file_paths = {name: root/name for name in rows}
+    roots = {}
+    scan_errors = list(data['errors'])
     if entry not in rows:
         raise ValueError('entry must be a scanned file relative to the project root')
+    for index,(folder,inventory) in enumerate(dependencies):
+        prefix = f'@dependency-{index}/'
+        if any(path.startswith(prefix) for path in rows):
+            raise ValueError('reserved dependency prefix collision')
+        roots[prefix] = str(folder)
+        scan_errors.extend(inventory['errors'])
+        for item in inventory['files']:
+            key = prefix+item['path']
+            file_paths[key] = folder/item['path']
+            rows[key] = item
     from collections import defaultdict
     aliases = defaultdict(set)
     for candidate in rows:
@@ -46,6 +59,7 @@ def trace(root, data, entry):
             base = name.replace('.', '/')
             suffixes = ('.py','/__init__.py')
             candidates = [p+base+s for p in ('','src/',folder+'/') for s in suffixes]
+            candidates.extend(p+base+s for prefix in roots for p in (prefix,prefix+'src/') for s in suffixes)
             if '/' in base:
                 matches = set().union(*(aliases[base+s] for s in suffixes))
                 if len(matches)==1:
@@ -53,7 +67,7 @@ def trace(root, data, entry):
             link(name,candidates,line,required)
 
         try:
-            text = (root/path).read_text(encoding='utf-8')
+            text = file_paths[path].read_text(encoding='utf-8')
             if path.endswith(('.js','.jsx','.cjs')):
                 for line,src in enumerate(text.splitlines(),1):
                     for name in re.findall(r"""(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s+)['"]([^'"]+)['"]""",src):
@@ -64,6 +78,8 @@ def trace(root, data, entry):
                         link(name,matches if len(matches)==1 else [],line)
             elif path.endswith('.py'):
                 package = folder.split('/') if folder else []
+                if package and package[0]+'/' in roots:
+                    package = package[1:]
                 if package[:1]==['src']:
                     package = package[1:]
                 tree = ast.parse(text)
@@ -119,13 +135,14 @@ def trace(root, data, entry):
                     match = re.match(r'^\s*#\s*include\s*["<]([^">]+)',s)
                     if match:
                         name = match[1]
-                        link(name,[posixpath.join(folder,name),name,'include/'+name],line)
+                        link(name,[posixpath.join(folder,name),name,'include/'+name]+
+                             [prefix+sub+name for prefix in roots for sub in ('','include/')],line)
                     if path.endswith(('CMakeLists.txt','.cmake','Makefile')):
                         for name in re.findall(r'[\w./+-]+\.(?:cu|cpp|cc|cxx|c|cmake)\b',s.split('#')[0]):
                             link(name,[posixpath.join(folder,name),name],line)
         except (OSError,ValueError,SyntaxError,RecursionError) as e:
             node['blockers'].append(str(e))
-    return dict(entry=entry, nodes=nodes, scan_errors=data['errors'],
+    return dict(entry=entry, nodes=nodes, dependency_roots=roots, scan_errors=scan_errors,
                 unresolved_count=sum(len(n['unresolved']) for n in nodes.values()))
 
 

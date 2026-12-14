@@ -4,6 +4,19 @@
 
 ## project-crawler · experimental branch
 
+### Follow dependencies and try PyTorch
+
+```bash
+./ucc ./app --trace main.py --dependency-root ./vendor --dependency-root ./sdk > graph.json
+bash torch-wsl.sh
+```
+
+Trace searches local sources and the supplied import and include roots in order. It follows static Python imports, literal extension sources and headers without executing the project. Inspect unresolved entries for dynamic imports and missing libraries. Use focused source directories. Each is scanned in full. Dependency tracing does not install or rewrite third-party packages.
+
+The second command is an independent numerical test. It uses the existing CUDA benchmark environment or UCC_PYTHON, MinGW, glslangValidator and Windows Vulkan SDK. On native Linux run python3 check_torch.py with PyTorch 2.8, NumPy and Vulkan build tools. Check the printed reference device. CPU is used when CUDA is unavailable.
+
+Call `torch_frontend.compile_graph(torch.export.export(module, inputs))` to emit a Vulkan compute shader for supported static FP32 graphs. The test compares a SiLU gate and a residual expression at six sizes each against eager PyTorch. Supports one or two equal-shaped contiguous inputs, add, subtract, multiply, negate and SiLU with one tensor output. No binary translation, learned parameters or automatic whole-application conversion yet.
+
 ### Build a Llama checkpoint with the project compiler
 
 From the full checkout, point the crawler at a local Hugging Face model directory with a regular config.json, tokenizer and safetensors weights.
