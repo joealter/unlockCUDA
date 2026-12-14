@@ -4,6 +4,12 @@
 
 ## project-crawler · experimental branch
 
+### Incremental Vulkan decoder · experimental
+
+Run `bash tinyllama-model-wsl.sh --cached --chatrtx --tokens 32` with the prerequisites below. This alternative to `--resident` uploads 154 matrices and 44 normalization vectors, then checks greedy IDs and logits against CPU inference for up to three tokens before opening the console. For longer reference checks omit `--chatrtx`. The first timing includes prompt processing. Subsequent steps reuse cached keys and values. Each new input position submits all 22 decoder layers together, keeping intermediate activations and residuals in device memory. CPU embedding lookup, final normalization, vocabulary projection and token selection remain. This is a handwritten TinyLlama experiment.
+
+Each independent question has a 256-position context including formatting. Prompt processing runs one position at a time. Changing the prefix resets the cache. The original 32-position path remains available via `--resident`. Run `python3 experimental/tinyllama/test_cached.py` with NumPy for cache logic and rotary attention reference checks.
+
 ### ChatRTX streaming console experiment
 
 Run `bash tinyllama-model-wsl.sh --resident --chatrtx --tokens 12` with the WSL setup below. Try a short question like “Capital of Japan?” and type `exit` to quit. Each question starts fresh. The 32-token input limit includes chat formatting and previous generated tokens within that answer. Each token recomputes the prefix.

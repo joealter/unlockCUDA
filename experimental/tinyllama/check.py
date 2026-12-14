@@ -66,7 +66,7 @@ def sum_rows(rows):
     return array('f',(x for row in rows for x in row))
 
 
-def hybrid(run, operation, folder, prompt, steps, client, chat):
+def hybrid(run, operation, folder, prompt, steps, client, chat, cached_args=None, tmp=None):
     import decoder
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -76,6 +76,9 @@ def hybrid(run, operation, folder, prompt, steps, client, chat):
     cfg = model.config
     if (cfg.model_type,cfg.hidden_size,cfg.num_hidden_layers,cfg.rms_norm_eps)!=('llama',WIDTH,22,1e-5):
         raise ValueError('expected TinyLlama-1.1B-Chat-v1.0')
+    if cached_args is not None:
+        import cached
+        return cached.run(tmp,model,tokenizer,torch,cached_args)
     if chat:
         import chatrtx
         return chatrtx.start(model,tokenizer,client,torch,steps)
@@ -102,15 +105,20 @@ def main():
     parser.add_argument('--tokens',type=int,default=4)
     parser.add_argument('--prompt',default='The capital of France is')
     parser.add_argument('--chatrtx', action='store_true')
+    parser.add_argument('--cached',action='store_true')
     args = parser.parse_args()
-    if args.chatrtx and not (args.resident and (args.model or args.fetch_model)):
+    if args.cached and (args.resident or not (args.model or args.fetch_model)):
+        parser.error('--cached needs model weights and replaces --resident')
+    if args.chatrtx and not ((args.resident or args.cached) and (args.model or args.fetch_model)):
         parser.error('--chatrtx requires --resident and a model')
     from contextlib import ExitStack
     import ops
     with tempfile.TemporaryDirectory() as d, ExitStack() as stack:
         tmp = Path(d)
         client = None
-        if args.resident:
+        if args.cached:
+            run = operation = None
+        elif args.resident:
             import resident
             client = stack.enter_context(resident.session(tmp))
             run, operation = client.norm, client.operation
@@ -131,8 +139,9 @@ def main():
                     subprocess.run(['glslangValidator','-V',HERE/(name+'.comp'),
                                     '-o',shaders[name]],check=True)
                 return execute(runner,shaders[name],a,b,width)
-        fixtures(run)
-        ops.test(operation)
+        if not args.cached:
+            fixtures(run)
+            ops.test(operation)
         if args.fetch_model:
             from huggingface_hub import snapshot_download
             args.model = snapshot_download('TinyLlama/TinyLlama-1.1B-Chat-v1.0',
@@ -140,7 +149,7 @@ def main():
                 allow_patterns=['*.json','*.safetensors','tokenizer.model'])
             print('Model snapshot',Path(args.model).name)
         if args.model:
-            hybrid(run,operation,args.model,args.prompt,args.tokens,client,args.chatrtx)
+            hybrid(run,operation,args.model,args.prompt,args.tokens,client,args.chatrtx,args if args.cached else None,tmp)
 
 
 if __name__=='__main__':

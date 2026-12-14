@@ -27,7 +27,8 @@ def console(source, adapter, read=input, write=print):
 
 
 class Adapter:
-    def __init__(self,tokenizer,predict,limit):
+    def __init__(self,tokenizer,predict,limit,context=32):
+        self.context = context
         self.tokenizer,self.predict,self.limit = tokenizer,predict,limit
 
     def generate_stream_response(self,query):
@@ -35,11 +36,11 @@ class Adapter:
         tok = self.tokenizer
         ids = tok.apply_chat_template([{'role':'user','content':query}],
                                       tokenize=True,add_generation_prompt=True)
-        if not 1<=len(ids)<=32:
-            raise ValueError('Please shorten the question. The template counts toward 32 tokens.')
+        if not 1<=len(ids)<=self.context:
+            raise ValueError('Please shorten the question. The template counts toward the context limit.')
         generated = []
         shown = ''
-        steps = min(self.limit,33-len(ids))
+        steps = min(self.limit,self.context+1-len(ids))
         for step in range(steps):
             print(f'Token {step+1}/{steps}, {len(ids)} input tokens',flush=True)
             started = time.monotonic()
@@ -95,11 +96,15 @@ def start(model,tokenizer,client,torch,limit):
         finally:
             done.set()
             thread.join()
+    interact(tokenizer,monitored,limit,32)
+
+
+def interact(tokenizer,predict,limit,context):
     print('Fetching NVIDIA ChatRTX streaming example',URL)
     with urlopen(URL,timeout=30) as response:
         source = response.read(65536)
-    print('TinyLlama hybrid Vulkan | single turn | 32-token context | type exit')
+    print(f'TinyLlama hybrid Vulkan | single turn | {context}-token context | type exit')
     try:
-        console(source,Adapter(tokenizer,monitored,limit))
+        console(source,Adapter(tokenizer,predict,limit,context))
     except EOFError:
         pass

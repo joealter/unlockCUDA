@@ -1,0 +1,131 @@
+"""Experimental TinyLlama incremental decoder. One worker per loaded checkpoint."""
+from contextlib import contextmanager
+from pathlib import Path
+import os
+import struct
+import subprocess
+import time
+
+HERE = Path(__file__).resolve().parent
+LIMIT = 256
+
+
+def weights(model):
+    for layer in model.model.layers:
+        a,m = layer.self_attn,layer.mlp
+        for module in (layer.input_layernorm,a.q_proj,a.k_proj,a.v_proj,a.o_proj,
+                       layer.post_attention_layernorm,m.gate_proj,m.up_proj,m.down_proj):
+            if getattr(module,'bias',None) is not None:
+                raise ValueError('unexpected bias')
+            yield module.weight
+
+
+class Cache:
+    def __init__(self,forward):
+        self.forward = forward
+        self.prefix = ()
+        self.result = None
+
+    def __call__(self,ids):
+        ids = tuple(ids)
+        if not 1<=len(ids)<=LIMIT:
+            raise ValueError('expected 1–256 tokens')
+        if ids[:len(self.prefix)]!=self.prefix:
+            self.prefix = ()
+        for pos in range(len(self.prefix),len(ids)):
+            self.result = self.forward(pos,ids[pos])
+            self.prefix = ids[:pos+1]
+        return self.result
+
+
+@contextmanager
+def worker(tmp,model,torch):
+    exe = os.getenv('UCC_CACHED')
+    if not exe:
+        exe = tmp/'cached'
+        subprocess.run(['g++','-std=c++17','-O3',HERE/'cached.cpp','-l:libvulkan.so.1','-o',exe],check=True)
+    spv = tmp/'cached.spv'
+    subprocess.run(['glslangValidator','-V',HERE/'cached.comp','-o',spv],check=True)
+    base = str(tmp/'weight')
+    if str(exe).endswith('.exe'):
+        base = subprocess.check_output(['wslpath','-w',tmp],text=True).strip()+r'\weight'
+        spv = subprocess.check_output(['wslpath','-w',spv],text=True).strip()
+    proc = subprocess.Popen([exe,spv,base],stdin=-1,stdout=-1)
+    try:
+        start = time.perf_counter()
+        shapes = [(2048,),(2048,2048),(256,2048),(256,2048),(2048,2048),
+                  (2048,),(5632,2048),(5632,2048),(2048,5632)]
+        for i,w in enumerate(weights(model),1):
+            if tuple(w.shape)!=shapes[(i-1)%9] or w.dtype!=torch.float32:
+                raise ValueError(f'unexpected weight at {i}')
+            path = tmp/f'weight-{i}'
+            with path.open('xb') as f:
+                f.write(memoryview(w.detach().contiguous().numpy()).cast('B'))
+            proc.stdin.write(b'W')
+            proc.stdin.flush()
+            if proc.stdout.read(1)!=b'K':
+                raise RuntimeError(f'worker stopped at weight {i}')
+            path.unlink()
+            if i%45==0 or i==198:
+                print(f'Loaded {i}/198 weights in {time.perf_counter()-start:.2f}s',flush=True)
+
+        def forward(pos,token):
+            h = model.model.embed_tokens(torch.tensor([token]))
+            proc.stdin.write(struct.pack('<I',pos)+h.detach().numpy().tobytes())
+            proc.stdin.flush()
+            data = proc.stdout.read(8192)
+            if len(data)!=8192:
+                raise RuntimeError(f'worker stopped at position {pos}')
+            return torch.frombuffer(bytearray(data),dtype=torch.float32).reshape(1,2048)
+
+        yield forward
+    finally:
+        try:
+            proc.stdin.close()
+            proc.wait(timeout=15)
+        except (BrokenPipeError,subprocess.TimeoutExpired):
+            proc.kill()
+            proc.wait()
+        proc.stdout.close()
+    if proc.returncode:
+        raise RuntimeError(f'worker exited {proc.returncode}')
+
+
+def run(tmp,model,tok,torch,args):
+    cfg = model.config
+    if (cfg.num_attention_heads,cfg.num_key_value_heads,cfg.rope_theta,cfg.hidden_act,
+        cfg.rope_scaling)!=(32,4,10000,'silu',None):
+        raise ValueError('unsupported attention configuration')
+    with torch.inference_mode(), worker(tmp,model,torch) as forward:
+        cache = Cache(forward)
+        def logits(ids):
+            y = model.lm_head(model.model.norm(cache(ids)))[0]
+            if not torch.isfinite(y).all():
+                raise ValueError('nonfinite logits')
+            return y
+        ids = tok(args.prompt).input_ids
+        if not 1<=args.tokens<=LIMIT or not ids or len(ids)+args.tokens>LIMIT+1:
+            raise ValueError('prompt and generation exceed cache')
+        # Gate interactive use on three matched tokens, including incremental decode.
+        count = min(3,args.tokens) if args.chatrtx else args.tokens
+        for step in range(count):
+            baseline = model(input_ids=torch.tensor([ids]),use_cache=False).logits[0,-1]
+            start = time.perf_counter()
+            actual = logits(ids)
+            elapsed = time.perf_counter()-start
+            token = int(actual.argmax())
+            print(f'Step {step+1} CPU/cached {int(baseline.argmax())}/{token}, '
+                  f'max logit error {float((actual-baseline).abs().max()):.3g}, '
+                  f'cached path {elapsed:.4f}s',flush=True)
+            torch.testing.assert_close(actual,baseline,atol=.005,rtol=.001)
+            if token!=int(baseline.argmax()):
+                raise ValueError('greedy token mismatch')
+            ids.append(token)
+            if token==tok.eos_token_id:
+                break
+        print('PASS cached Vulkan',tok.decode(ids),flush=True)
+        if args.chatrtx:
+            import chatrtx
+            def predict(prefix):
+                return int(logits(prefix).argmax())
+            chatrtx.interact(tok,predict,args.tokens,LIMIT)
