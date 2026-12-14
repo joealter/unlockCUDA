@@ -4,6 +4,12 @@
 
 ## project-crawler · experimental branch
 
+### Sustained TinyLlama comparison
+
+Run `bash tinyllama-bench-wsl.sh` in WSL. It installs PyTorch 2.8.0 cu128 and Transformers 4.57.3 into a separate user virtual environment. Budget several GB of downloads and disk, enough host RAM for two FP32 models during loading, and about 10 GiB free GPU memory for simultaneous CUDA and Vulkan use. Exit the chat worker first. The script uses the same pinned snapshot as the chat and writes a timestamped local JSON report.
+
+The fixed chat prompt is “hello there”. Batch size one, FP32, eager PyTorch CUDA with TF32 disabled versus the hybrid Vulkan worker. Both cache keys and values. The untimed check compares each backend to CPU on identical prefixes for 128 greedy outputs, including positions after EOS. A mismatch stops the test. One warmup precedes five alternating rounds. Timed rounds regenerate independently and check IDs afterward. The clock for first-token latency covers an already tokenized prompt with empty KV cache. Decode throughput covers the next 127 tokens including greedy selection, excluding printing, load and prompt processing. GPU synchronization occurs at interval boundaries. These are end-to-end path timings on the same machine, not a kernel-only or TensorRT comparison. Override with `--tokens 64 --rounds 3` for a shorter run.
+
 ### Incremental Vulkan decoder · experimental
 
 Run `bash tinyllama-model-wsl.sh --cached --chatrtx --tokens 32` with the prerequisites below. This alternative to `--resident` uploads 154 matrices and 44 normalization vectors, then checks greedy IDs and logits against CPU inference for up to three tokens before opening the console. For longer reference checks omit `--chatrtx`. The first timing includes prompt processing. Subsequent steps reuse cached keys and values. Each new input position submits all 22 decoder layers together, keeping intermediate activations and residuals in device memory. CPU embedding lookup, final normalization, vocabulary projection and token selection remain. This is a handwritten TinyLlama experiment.

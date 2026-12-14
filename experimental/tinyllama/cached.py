@@ -97,6 +97,9 @@ def run(tmp,model,tok,torch,args):
         cfg.rope_scaling)!=(32,4,10000,'silu',None):
         raise ValueError('unsupported attention configuration')
     with torch.inference_mode(), worker(tmp,model,torch) as forward:
+        if args.benchmark:
+            import benchmark
+            return benchmark.run(forward,model,tok,torch,args)
         cache = Cache(forward)
         def logits(ids):
             y = model.lm_head(model.model.norm(cache(ids)))[0]

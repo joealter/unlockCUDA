@@ -106,7 +106,14 @@ def main():
     parser.add_argument('--prompt',default='The capital of France is')
     parser.add_argument('--chatrtx', action='store_true')
     parser.add_argument('--cached',action='store_true')
+    parser.add_argument('--benchmark',action='store_true')
+    parser.add_argument('--rounds',type=int,default=5)
+    parser.add_argument('--report',type=Path)
     args = parser.parse_args()
+    if args.benchmark and (not args.cached or args.chatrtx):
+        parser.error('--benchmark requires --cached without --chatrtx')
+    if args.report and (not args.benchmark or args.report.exists()):
+        parser.error('use a new --report path with --benchmark')
     if args.cached and (args.resident or not (args.model or args.fetch_model)):
         parser.error('--cached needs model weights and replaces --resident')
     if args.chatrtx and not ((args.resident or args.cached) and (args.model or args.fetch_model)):
