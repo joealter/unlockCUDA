@@ -20,7 +20,7 @@ def console(source, adapter, read=input, write=print):
     if len(loops)!=1:
         raise ValueError('unexpected ChatRTX loop')
     code = compile(ast.Module(body=loops,type_ignores=[]),URL,'exec')
-    exec(code,{'__builtins__':{'input':read,'print':write,'Exception':Exception},
+    exec(code,{'__builtins__':{'input':read,'print':write,'Exception':Exception,'str':str},
                'logger':logging.getLogger('ChatRTX'),'chat_rtx':adapter})
 
 
@@ -99,3 +99,37 @@ def interact(tokenizer,predict,limit,context):
         console(source,Adapter(tokenizer,predict,limit,context),read,stream)
     except EOFError:
         pass
+
+
+def replay(source, tokenizer, checked, limit, context):
+    """Propagate failures even when the upstream console catches them."""
+    prompts = iter(['hello there', 'exit'])
+    answers, ids, errors = [], [], []
+
+    def predict(prefix):
+        try:
+            token = checked(prefix)
+            ids.append(token)
+            return token
+        except Exception as error:
+            errors.append(error)
+            raise
+
+    class Replay(Adapter):
+        complete = False
+
+        def generate_stream_response(self, query):
+            yield from super().generate_stream_response(query)
+            self.complete = True
+
+    adapter = Replay(tokenizer, predict, limit, context)
+    console(source, adapter, lambda _: next(prompts), answers.append)
+    if errors:
+        raise errors[0]
+    if (not adapter.complete or not ids or len(answers) < 2
+            or answers[-1] != 'Exiting the application.'
+            or not answers[-2].startswith('Answer: ')
+            or answers[-2] == 'Answer: [no text generated]'):
+        raise ValueError('incomplete ChatRTX replay')
+    print('Matched greedy token IDs:', ids)
+    print(answers[-2])

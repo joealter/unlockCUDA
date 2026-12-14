@@ -122,4 +122,14 @@ def run(tmp,model,tok,torch,args):
             import chatrtx
             def predict(prefix):
                 return int(logits(prefix).argmax())
+            if args.test_entry:
+                def checked(prefix):
+                    reference = model(input_ids=torch.tensor([prefix]),use_cache=False).logits[0,-1]
+                    actual = logits(prefix)
+                    torch.testing.assert_close(actual,reference,atol=.005,rtol=.001)
+                    token = int(actual.argmax())
+                    if token != int(reference.argmax()):
+                        raise ValueError('chat token mismatch')
+                    return token
+                return chatrtx.replay(args.test_entry.read_bytes(),tok,checked,args.tokens,LIMIT)
             chatrtx.interact(tok,predict,args.tokens,LIMIT)

@@ -4,6 +4,18 @@
 
 ## project-crawler · experimental branch
 
+### Run the ChatRTX project test
+
+From a full unlockCUDA checkout on WSL with the Windows Vulkan SDK, MinGW, glslangValidator, Git and python3-venv installed, run
+
+```bash
+python3 test_chatrtx_project.py --fetch --run
+```
+
+This downloads a temporary [NVIDIA ChatRTX checkout](https://github.com/NVIDIA/ChatRTX/tree/142025c1e85906454b29fd49549fb9ea29a07ea8), scans it, selects the streaming example by SHA-256 and traces its dependencies. The first run installs Python packages in the TinyLlama virtual environment and downloads about 2.2 GB of model weights. The WSL launcher builds the Vulkan worker and shader. After the Paris smoke test, the verified streaming loop receives “hello there” and then “exit”. Each generated token up to 32 or EOS must match the CPU greedy ID and pass a logit comparison (absolute tolerance 0.005, relative 0.001). Look for PASS and a new local chatrtx-*/report.json with validation marked passed. No results are uploaded.
+
+Omit `--run` for a scan only. Replace `--fetch` with `--project /path/to/ChatRTX` to reuse a checkout. The test uses our handwritten TinyLlama adapter for this exact entry. It exercises the console, not the entire NVIDIA application. For timing use the separate benchmark below.
+
 ### TinyLlama 1.1B on an RTX 4080 SUPER
 
 **Hybrid Vulkan and eager PyTorch CUDA delivered similar sustained throughput in this test. CUDA produced the first token about 6.9 times faster.** All 128 greedy token IDs matched the CPU reference on both paths.
