@@ -4,6 +4,16 @@
 
 ## project-crawler · experimental branch
 
+### Package reachable translated dependencies
+
+```bash
+./ucc ./app --package main.py --dependency-root ./vendor --build -o ./dist
+```
+
+Use trusted sources with --build. The crawler writes a new dist/ tree and dist.zip containing manifest.json and generated kernel artifacts. Project kernels live under project/ and external kernels under dependencies/0/, dependencies/1/ and so on, in import-root order. Each retains its backend and relative source path. Repeat --dependency-root for other source directories. Omit --build for generated source only or add --all for all three targets.
+
+The manifest records import edges, unresolved references, blockers, output paths and SHA-256 hashes. Partial bundles return a nonzero status. Review the manifest and required license notices before redistribution. Host scripts, model weights, runtimes, original dependency trees and unrelated files are excluded. This packages translated kernels only. It does not assemble a runnable Python distribution or automatically export PyTorch graphs.
+
 ### Follow dependencies and try PyTorch
 
 ```bash

@@ -1,4 +1,5 @@
 import json
+import zipfile
 from pathlib import Path
 import subprocess
 import tempfile
@@ -23,6 +24,31 @@ class Dependencies(unittest.TestCase):
                 '--trace','start.py','--dependency-root',lib,'--dependency-root',inc]))
             self.assertEqual(len(graph['nodes']),5)
             self.assertEqual(graph['nodes']['@dependency-1/common.h']['unresolved'][0]['name'],'missing.h')
+
+
+    def test_package(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            app,lib = root/'app',root/'vendor'
+            app.mkdir()
+            lib.mkdir()
+            (app/'entry.py').write_text('import ops')
+            (lib/'ops.py').write_text('load("op", sources=["op.cu"])')
+            kernel = (Path(__file__).parent/'affine.cu').read_text()
+            (lib/'op.cu').write_text(kernel)
+            (lib/'unused.cu').write_text(kernel)
+            cmd = [Path(__file__).resolve().parent/'ucc',app,'--package','entry.py',
+                   '--dependency-root',lib,'-o',root/'bundle']
+            subprocess.run(cmd,check=True)
+            with zipfile.ZipFile(root/'bundle.zip') as z:
+                name = 'dependencies/0/vulkan/op.cu/0-affine.comp'
+                self.assertEqual(set(z.namelist()),{'manifest.json',name})
+                self.assertIn(b'gl_GlobalInvocationID',z.read(name))
+                self.assertNotIn(str(root).encode(),z.read('manifest.json'))
+                self.assertEqual(json.loads(z.read('manifest.json'))['status'],'kernels packaged')
+            (app/'entry.py').write_text('import ops, unknown')
+            self.assertEqual(subprocess.run(cmd[:-1]+[root/'partial']).returncode,1)
+            self.assertEqual(json.loads((root/'partial/manifest.json').read_text())['status'],'partial')
 
 
 if __name__=='__main__':
