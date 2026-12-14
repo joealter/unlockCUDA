@@ -4,6 +4,13 @@
 
 ## project-crawler · experimental branch
 
+### Experimental Llama projection tuning
+
+Run `bash tinyllama-model-wsl.sh --project-test --tune-memory --tokens 32` with the checkpoint prerequisites below. The optional tuner compiles Vulkan projection variants for one, two and four output rows per workgroup. Each lane reuses an input value across rows. Weight reads remain separate. There is no page manager or extra copy of model weights.
+
+One worker keeps the weights resident. The test checks logits and greedy IDs against CPU, warms each variant and runs six rounds in all orderings. It times sustained hybrid decoding after the first token, including host communication and token selection. Checks are outside the timed interval. Generation continues through EOS for this fixed workload. A candidate must reduce median time per token by over 2% and beat baseline in at least four rounds. The fastest qualifying variant wins, with one row as fallback.
+
+The generated folder contains tuning.json with samples. Run its run_model.py again in the same Python environment to reuse the choice. A fresh project test creates a new folder. Retune after changing hardware or workload. The selected result applies only to this build and measurements can vary.
 ### PyTorch extension project test
 
 **RTX 4080 SUPER result.** On WSL with Windows Vulkan, [unlockCUDA a3fa344](https://github.com/joealter/unlockCUDA/commit/a3fa3447c282b93c2cdb9d4f9c65ca3b0b220a2e) passed all six cases against CPU PyTorch. The original Python autograd registration called the translated multiplication kernel twice per case, once for each input gradient.

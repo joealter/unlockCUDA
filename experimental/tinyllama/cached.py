@@ -38,7 +38,7 @@ class Cache:
 
 
 @contextmanager
-def worker(tmp,model,torch,binary=None):
+def worker(tmp,model,torch,binary=None,variants=False):
     hsize = model.config.hidden_size
     d = model.config.num_key_value_heads*64
     fsize = model.config.intermediate_size
@@ -53,11 +53,18 @@ def worker(tmp,model,torch,binary=None):
         spv = HERE/'cached.spv'
     else:
         subprocess.run(['glslangValidator','--quiet','-V',HERE/'cached.comp','-o',spv],check=True)
+    shaders = [spv]
+    if variants:
+        for rows in (2,4):
+            shader = HERE/f'rows{rows}.spv'
+            if not shader.exists() or shader.stat().st_mtime_ns < (HERE/'cached.comp').stat().st_mtime_ns:
+                subprocess.run(['glslangValidator','--quiet','-V',f'-DROWS={rows}',HERE/'cached.comp','-o',shader],check=True)
+            shaders.append(shader)
     base = str(tmp/'weight')
     if str(exe).endswith('.exe'):
         base = subprocess.check_output(['wslpath','-w',tmp],text=True).strip()+r'\weight'
-        spv = subprocess.check_output(['wslpath','-w',spv],text=True).strip()
-    proc = subprocess.Popen([exe,spv,base],stdin=-1,stdout=-1)
+        shaders = [subprocess.check_output(['wslpath','-w',s],text=True).strip() for s in shaders]
+    proc = subprocess.Popen([exe,*shaders,base],stdin=-1,stdout=-1)
     try:
         shapes = [(hsize,),(hsize,hsize),(d,hsize),(d,hsize),(hsize,hsize),
                   (hsize,),(fsize,hsize),(fsize,hsize),(hsize,fsize)]
@@ -72,9 +79,9 @@ def worker(tmp,model,torch,binary=None):
             if proc.stdout.read(1)!=b'K':
                 raise RuntimeError(f'worker stopped at weight {i}')
             path.unlink()
-        def forward(pos,token):
+        def forward(pos,token,variant=0):
             h = model.model.embed_tokens(torch.tensor([token]))
-            proc.stdin.write(struct.pack('<I',pos)+h.detach().numpy().tobytes())
+            proc.stdin.write(struct.pack('<I',pos | (variant<<16))+h.detach().numpy().tobytes())
             proc.stdin.flush()
             data = proc.stdout.read(4*hsize)
             if len(data)!=4*hsize:

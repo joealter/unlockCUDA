@@ -55,12 +55,18 @@ def test_generated():
         for i,w in enumerate(sum(weights,[]),1):
             w.astype('<f4').tofile(tmp/f'w-{i}')
         x = rng.normal(size=(5,128)).astype('<f4')
-        data = b'W'*18+b''.join(i.to_bytes(4,'little')+row.tobytes() for i,row in enumerate(x))
-        reply = subprocess.check_output([out/'cached',out/'cached.spv',tmp/'w'],input=data,timeout=60)
+        shaders = [out/'cached.spv']
+        for rows in (2,4):
+            shaders.append(out/f'{rows}.spv')
+            subprocess.run(['glslangValidator','-V',f'-DROWS={rows}',out/'cached.comp','-o',shaders[-1]],check=True)
+        data = b'W'*18+b''.join(((v<<16)+i).to_bytes(4,'little')+row.tobytes()
+                                for v in range(3) for i,row in enumerate(x))
+        reply = subprocess.check_output([out/'cached',*shaders,tmp/'w'],input=data,timeout=60)
         assert reply[:18] == b'K'*18
-        actual = np.frombuffer(reply[18:],dtype='<f4').reshape(x.shape)
+        actual = np.frombuffer(reply[18:],dtype='<f4').reshape(3,*x.shape)
         expected = reference(x,weights)
-        np.testing.assert_allclose(actual,expected,rtol=1e-4,atol=1e-5)
+        for result in actual:
+            np.testing.assert_allclose(result,expected,rtol=1e-4,atol=1e-5)
         print('PASS generated decoder, max error',abs(actual-expected).max())
 
 

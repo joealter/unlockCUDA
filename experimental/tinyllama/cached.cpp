@@ -1,4 +1,4 @@
-// One persistent device, one pipeline, one coherent buffer per projection.
+// One persistent device, optional projection variants, one coherent buffer per projection.
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -24,7 +24,7 @@ struct Buffer {
   char* ptr=nullptr;
 };
 int main(int argc,char** argv){
-  if(argc!=3) return 2;
+  if(argc!=3 && argc!=5) return 2;
 #ifdef _WIN32
   _setmode(0,_O_BINARY);
   _setmode(1,_O_BINARY);
@@ -41,6 +41,7 @@ int main(int argc,char** argv){
   auto gpu = devices.at(getenv("UC_DEVICE") ? atoi(getenv("UC_DEVICE")) : 0);
   VkPhysicalDeviceProperties props;
   vkGetPhysicalDeviceProperties(gpu, &props);
+  if(argc==5) cerr<<"Tuning on "<<props.deviceName<<endl;
   vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, nullptr);
   vector<VkQueueFamilyProperties> families(count);
   vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, families.data());
@@ -105,8 +106,8 @@ int main(int argc,char** argv){
   VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
   VkPhysicalDeviceMemoryProperties mem;
   vkGetPhysicalDeviceMemoryProperties(gpu,&mem);
-  VkPipeline pipelines[1]{};
-  for(int i=0;i<1;++i){
+  vector<VkPipeline> pipelines(argc-2);
+  for(int i=0;i<argc-2;++i){
     ifstream file(argv[i+1],ios::binary|ios::ate);
     auto len=static_cast<streamoff>(file.tellg());
     if(len<=0 || len%4 || len>1048576) return 3;
@@ -155,7 +156,7 @@ int main(int argc,char** argv){
       char ready;
       if(!cin.get(ready) || ready!='W') return 7;
       staging.resize(b.bytes);
-      ifstream file(string(argv[2])+"-"+to_string(id),ios::binary);
+      ifstream file(string(argv[argc-1])+"-"+to_string(id),ios::binary);
       if(!file.read(staging.data(),b.bytes)) return 8;
       file.close();
       memcpy(b.ptr,staging.data(),b.bytes);
@@ -172,12 +173,16 @@ int main(int argc,char** argv){
   staging.resize(H*4);
   unsigned pos,next=0;
   while(cin.read((char*)&pos,4)){
+    // High bits select one of the 1/2/4-row pipelines.
+    unsigned variant=pos>>16;
+    if(variant>=pipelines.size()) return 9;
+    pos &= 65535u;
     if(pos>=T || (pos && pos!=next) || !cin.read(staging.data(),4*H)) return 9;
     next=pos+1;
     memcpy(buffers[0].ptr,staging.data(),4*H);
     VK(vkResetCommandPool(dev,cp,0));
     VK(vkBeginCommandBuffer(cb,&begin));
-    vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipelines[0]);
+    vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipelines[variant]);
     for(unsigned l=0;l<L;++l){
       const unsigned cache=KV+l*T*2*D;
       auto run=[&](unsigned slot,unsigned op,unsigned src,unsigned dst,unsigned cols,unsigned groups){
@@ -189,7 +194,7 @@ int main(int argc,char** argv){
         vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipelineLayout,0,1,&sets[l*9+slot],0,nullptr);
         unsigned args[]={op,src,dst,cols,pos,cache};
         vkCmdPushConstants(cb,pipelineLayout,stage,0,sizeof args,args);
-        vkCmdDispatch(cb,groups,1,1);
+        vkCmdDispatch(cb,(op==1 || op==2) ? groups>>variant : groups,1,1);
       };
       constexpr unsigned N=H,Q=2*H,A=3*H,G=4*H,U=G+F;
       run(0,0,0,N,0,1); // input RMSNorm

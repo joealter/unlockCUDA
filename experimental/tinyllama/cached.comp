@@ -10,7 +10,10 @@ layout(local_size_x=64) in;
 layout(binding=0,std430) buffer State { float x[]; };
 layout(binding=1,std430) readonly buffer Weight { float w[]; };
 layout(push_constant) uniform Args { uint op,src,dst,cols,pos,cacheBase; };
-shared float sums[64];
+#ifndef ROWS
+#define ROWS 1
+#endif
+shared float sums[64*ROWS];
 shared float score[256];
 
 float reduceSum(float value){
@@ -32,6 +35,7 @@ void main(){
         float scale=inversesqrt(reduceSum(s)/float(H)+0.00001);
         for(uint i=lane;i<H;i+=64u) x[dst+i]=x[i]*scale*w[i];
     }else if(op==1u || op==2u){
+#if ROWS == 1
         float s=0.0;
         for(uint j=lane;j<cols;j+=64u) s+=x[src+j]*w[row*cols+j];
         float val=reduceSum(s);
@@ -39,6 +43,30 @@ void main(){
             if(op==2u) x[dst+row]+=val;
             else x[dst+row]=val;
         }
+#else
+        // All rows consume the same activation range. Load each lane once.
+        float accum[ROWS];
+        for(uint r=0u;r<ROWS;++r) accum[r]=0.0;
+        for(uint j=lane;j<cols;j+=64u){
+            float inputValue=x[src+j];
+            for(uint r=0u;r<ROWS;++r)
+                accum[r]+=inputValue*w[(row*ROWS+r)*cols+j];
+        }
+        for(uint r=0u;r<ROWS;++r) sums[r*64u+lane]=accum[r];
+        barrier();
+        for(uint k=32u;k>0u;k>>=1u){
+            if(lane<k){
+                for(uint r=0u;r<ROWS;++r)
+                    sums[r*64u+lane]+=sums[r*64u+lane+k];
+            }
+            barrier();
+        }
+        if(lane<ROWS){
+            uint outIndex=dst+row*ROWS+lane;
+            if(op==2u) x[outIndex]+=sums[lane*64u];
+            else x[outIndex]=sums[lane*64u];
+        }
+#endif
     }else if(op==3u){
         // Rotate the new query and key once. Older keys stay rotated.
         uint i=row*64u+lane;
