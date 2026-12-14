@@ -10,7 +10,8 @@ HERE = Path(__file__).resolve().parent
 
 
 class Client:
-    def __init__(self, proc):
+    def __init__(self, proc, bulk=None):
+        self.bulk = bulk
         self.proc = proc
         self.slots = {}
         self.calls = 0
@@ -20,6 +21,13 @@ class Client:
         if not 1<=rows<=32:
             raise ValueError('invalid row count')
         label = ('RMSNorm','attention','SwiGLU','projection')[op]
+        transfer = None
+        if self.bulk and op==3 and len(chunks)==2:
+            self.pending = f'staging weights for slot {slot}'
+            transfer = Path(f'{self.bulk}-{slot}')
+            with transfer.open('xb') as out:
+                out.write(chunks[0])
+            chunks = chunks[1:]
         self.pending = f'sending {label} slot {slot}'
         stream = self.proc.stdin
         stream.write(struct.pack('<5I',op,slot,rows,cols,channels))
@@ -28,6 +36,8 @@ class Client:
         stream.flush()
         self.pending = f'waiting for {label} slot {slot}'
         data = self.proc.stdout.read(4*rows*channels)
+        if transfer:
+            transfer.unlink()
         if len(data)!=4*rows*channels:
             raise RuntimeError('short Vulkan reply, check device memory and driver')
         self.pending = 'host processing'
@@ -90,9 +100,14 @@ def session(tmp):
         subprocess.run(['glslangValidator','-V',HERE/(name+'.comp'),'-o',spv],check=True)
         cmd.append(subprocess.check_output(['wslpath','-w',spv],text=True).strip()
                    if str(exe).endswith('.exe') else spv)
+    bulk = None
+    if str(exe).endswith('.exe') and os.getenv('UCC_PIPE_WEIGHTS')!='1':
+        bulk = tmp/'weights'
+        cmd.append(subprocess.check_output(['wslpath','-w',tmp],text=True).strip()+r'\weights')
+        print('WSL bulk weight transfer enabled',flush=True)
     proc = subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
     try:
-        client = Client(proc)
+        client = Client(proc,bulk)
         client.probe()
         yield client
     finally:

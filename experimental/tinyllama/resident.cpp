@@ -18,7 +18,7 @@ struct Buffer {
   char* ptr=nullptr;
 };
 int main(int argc,char** argv){
-  if(argc!=5) return 2;
+  if(argc!=5 && argc!=6) return 2;
 #ifdef _WIN32
   _setmode(0,_O_BINARY);
   _setmode(1,_O_BINARY);
@@ -119,6 +119,8 @@ int main(int argc,char** argv){
     vkDestroyShaderModule(dev,module,nullptr);
   }
   Buffer buffers[156]{};
+  // Keep OS reads and writes away from write-combined device memory.
+  vector<char> staging;
   uint32_t h[5];
   while(cin.read((char*)h,sizeof h)){
     auto [op,id,rows,cols,channels]=h;
@@ -152,11 +154,23 @@ int main(int argc,char** argv){
       void* ptr;
       VK(vkMapMemory(dev,b.memory,0,b.bytes,0,&ptr));
       b.ptr=(char*)ptr;
-      if(weights && !cin.read(b.ptr,4*weights)) return 7;
+      if(weights){
+        staging.resize(4*weights);
+        if(argc==6){
+          ifstream bulk(string(argv[5])+"-"+to_string(id),ios::binary);
+          if(!bulk.read(staging.data(),staging.size())){
+            cerr<<"Weight transfer failed at slot "<<id<<endl;
+            return 7;
+          }
+        }else if(!cin.read(staging.data(),staging.size())) return 7;
+        memcpy(b.ptr,staging.data(),staging.size());
+      }
     }else if(linear && (cols!=b.cols || channels!=b.channels)) return 8;
     auto input=b.ptr+4*weights;
     uint32_t bytes=4*n*(linear?1:2);
-    if(!cin.read(input,bytes)) return 9;
+    staging.resize(bytes);
+    if(!cin.read(staging.data(),bytes)) return 9;
+    memcpy(input,staging.data(),bytes);
     memset(input+bytes,0xff,4*m);
     VK(vkResetCommandPool(dev,cp,0));
     VkDescriptorBufferInfo info{b.handle,0,b.bytes};
@@ -178,7 +192,9 @@ int main(int argc,char** argv){
     submit.commandBufferCount=1; submit.pCommandBuffers=&cb;
     VK(vkQueueSubmit(q,1,&submit,VK_NULL_HANDLE));
     VK(vkQueueWaitIdle(q));
-    if(!cout.write(input+bytes,4*m).flush()) return 10;
+    staging.resize(4*m);
+    memcpy(staging.data(),input+bytes,4*m);
+    if(!cout.write(staging.data(),4*m).flush()) return 10;
   }
   vkDestroyCommandPool(dev,cp,nullptr);
   vkDestroyDescriptorPool(dev,pool,nullptr);
