@@ -1,0 +1,10 @@
+#version 450
+layout(local_size_x=256) in;
+layout(set=0,binding=0,std430) buffer Data { float x[]; };
+layout(push_constant) uniform Params { uint count; };
+void main(){
+    uint i=gl_GlobalInvocationID.x;
+    if(i>=count) return;
+    float g=x[i], z=exp(-abs(g));
+    x[2u*count+i]=x[count+i]*g*(g>=0.0 ? 1.0 : z)/(1.0+z);
+}

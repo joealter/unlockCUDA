@@ -1,0 +1,38 @@
+#version 450
+// One 64-lane workgroup per query head and position. Split-half RoPE.
+layout(local_size_x=64) in;
+layout(set=0,binding=0,std430) buffer Data { float x[]; };
+layout(push_constant) uniform Params { uint count; };
+shared float scores[32];
+float rotateAt(uint base, uint dim, uint pos) {
+    uint j=dim%32u;
+    float angle=float(pos)*pow(10000.0,-float(j)/32.0);
+    float pairValue=x[base+j+(dim<32u ? 32u : 0u)];
+    return x[base+dim]*cos(angle)+(dim<32u ? -pairValue : pairValue)*sin(angle);
+}
+void main(){
+    uint lane=gl_LocalInvocationID.x, groupId=gl_WorkGroupID.x;
+    uint t=groupId/32u, kv=(groupId%32u)/8u;
+    uint stride=count/8u;
+    if(lane<=t){
+        float dotProduct=0.0;
+        for(uint j=0u;j<64u;++j)
+            dotProduct+=rotateAt(groupId*64u,j,t)*rotateAt(count+lane*256u+kv*64u,j,lane);
+        scores[lane]=dotProduct*0.125;
+    }
+    barrier();
+    if(lane==0u){
+        float peak=scores[0];
+        for(uint i=1u;i<=t;++i) peak=max(peak,scores[i]);
+        float total=0.0;
+        for(uint i=0u;i<=t;++i){
+            scores[i]=exp(scores[i]-peak);
+            total+=scores[i];
+        }
+        for(uint i=0u;i<=t;++i) scores[i]/=total;
+    }
+    barrier();
+    float result=0.0;
+    for(uint i=0u;i<=t;++i) result+=scores[i]*x[count+stride+i*256u+kv*64u+lane];
+    x[2u*count+groupId*64u+lane]=result;
+}

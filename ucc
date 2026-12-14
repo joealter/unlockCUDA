@@ -120,13 +120,38 @@ def assistant(phrase):
 
 
 def console():
+    import project_mode
+    root = Path.cwd()
+    if root != Path.home() and root != root.parent:
+        project_mode.summary(root)
+    else:
+        print("Use open PATH to select a project.")
     print(
-        "Unlock CUDA | Type setup, chat, validate my gpu, run whole validation, help or exit."
+        "cuBot | project-crawler | Local commands: trace ENTRY, scan project, port this project to Vulkan, build this project for everything, help, exit."
     )
     status = 0
     while True:
         try:
-            phrase = " ".join(input("ucc> ").lower().split())
+            raw = input("cuBot> ").strip()
+            phrase = " ".join(raw.lower().split())
+            if phrase.startswith("open "):
+                candidate = Path(raw.split(None, 1)[1].strip('"')).expanduser().resolve()
+                if not candidate.is_dir():
+                    print("Directory not found.")
+                    continue
+                root = candidate
+                project_mode.summary(root)
+                continue
+            if phrase.startswith(("trace ", "architecture ")):
+                try:
+                    status = project_mode.main([str(root),"--"+phrase.split()[0],raw.split(None,1)[1]])
+                except SystemExit as exc:
+                    status = exc.code
+                continue
+            result = project_mode.guide(root, phrase)
+            if result is not None:
+                status = result
+                continue
             if phrase in ("exit", "quit"):
                 return status
             if phrase in COMMANDS or phrase in (
@@ -141,6 +166,10 @@ def console():
                     print("Unknown command. Try one of these.")
                     status = 2
                 print(
+                    "open PATH",
+                    "scan project",
+                    "port this project to cpu, vulkan or opencl",
+                    "build this project",
                     "setup",
                     "chat",
                     "reset consent",
@@ -158,6 +187,10 @@ def console():
 
 if len(sys.argv) == 1 or sys.argv[1:] == ["console"]:
     sys.exit(console())
+if (sys.argv[1] in ("port", "project-crawler") or Path(sys.argv[1]).is_dir()
+        or sys.argv[1] in ("--scan", "--target", "--build", "--all", "--trace", "--architecture")):
+    import project_mode
+    sys.exit(project_mode.main(sys.argv[2:] if sys.argv[1] in ("port", "project-crawler") else sys.argv[1:]))
 phrase = " ".join(" ".join(sys.argv[1:]).lower().split())
 if phrase in COMMANDS or phrase in (
     "setup",

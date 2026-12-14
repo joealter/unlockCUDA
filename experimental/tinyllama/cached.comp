@@ -1,0 +1,68 @@
+#version 450
+layout(local_size_x=64) in;
+layout(binding=0,std430) buffer State { float x[]; };
+layout(binding=1,std430) readonly buffer Weight { float w[]; };
+layout(push_constant) uniform Args { uint op,src,dst,cols,pos,cacheBase; };
+shared float sums[64];
+shared float score[256];
+
+float reduceSum(float value){
+    uint i=gl_LocalInvocationID.x;
+    sums[i]=value;
+    barrier();
+    for(uint k=32u;k>0u;k>>=1u){
+        if(i<k) sums[i]+=sums[i+k];
+        barrier();
+    }
+    return sums[0];
+}
+
+void main(){
+    uint lane=gl_LocalInvocationID.x, row=gl_WorkGroupID.x;
+    if(op==0u){
+        float s=0.0;
+        for(uint i=lane;i<2048u;i+=64u) s+=x[i]*x[i];
+        float scale=inversesqrt(reduceSum(s)/2048.0+0.00001);
+        for(uint i=lane;i<2048u;i+=64u) x[dst+i]=x[i]*scale*w[i];
+    }else if(op==1u || op==2u){
+        float s=0.0;
+        for(uint j=lane;j<cols;j+=64u) s+=x[src+j]*w[row*cols+j];
+        float val=reduceSum(s);
+        if(lane==0u){
+            if(op==2u) x[dst+row]+=val;
+            else x[dst+row]=val;
+        }
+    }else if(op==3u){
+        // Rotate the new query and key once. Older keys stay rotated.
+        uint i=row*64u+lane;
+        uint base=row<32u ? src+row*64u : cacheBase+pos*512u+(row-32u)*64u;
+        uint j=lane%32u;
+        float angle=float(pos)*pow(10000.0,-float(j)/32.0);
+        float a=x[base+lane], b=x[base+(lane^32u)];
+        memoryBarrierBuffer();
+        barrier();
+        x[base+lane]=a*cos(angle)+(lane<32u ? -b : b)*sin(angle);
+    }else if(op==4u){
+        uint base=cacheBase+row/8u*64u;
+        for(uint t=lane;t<=pos;t+=64u){
+            float s=0.0;
+            for(uint i=0u;i<64u;++i) s+=x[src+row*64u+i]*x[base+t*512u+i];
+            score[t]=s*0.125;
+        }
+        barrier();
+        if(lane==0u){
+            float peak=score[0], total=0.0;
+            for(uint t=1u;t<=pos;++t) peak=max(peak,score[t]);
+            for(uint t=0u;t<=pos;++t){score[t]=exp(score[t]-peak);total+=score[t];}
+            for(uint t=0u;t<=pos;++t) score[t]/=total;
+        }
+        barrier();
+        float s=0.0;
+        for(uint t=0u;t<=pos;++t) s+=score[t]*x[base+t*512u+256u+lane];
+        x[dst+row*64u+lane]=s;
+    }else{
+        uint i=gl_GlobalInvocationID.x;
+        float a=x[src+i], z=exp(-abs(a));
+        x[src+i]=x[dst+i]*a*(a>=0.0 ? 1.0 : z)/(1.0+z);
+    }
+}

@@ -2,6 +2,87 @@
 
 **Free the world's GPU code.**
 
+## project-crawler · experimental branch
+
+### TinyLlama 1.1B on an RTX 4080 SUPER
+
+**Hybrid Vulkan and eager PyTorch CUDA delivered similar sustained throughput in this test. CUDA produced the first token about 6.9 times faster.** All 128 greedy token IDs matched the CPU reference on both paths.
+
+| Median across five rounds | PyTorch CUDA | Hybrid Vulkan |
+|---|---:|---:|
+| First token, weights loaded | 21.37 ms | 146.62 ms |
+| Decode, tokens per second | 75.71 | 76.94 |
+| Decode range, tokens per second | 74.20–77.19 | 73.83–77.70 |
+
+Measured by Joe Alter on [commit 7d726ae](https://github.com/joealter/unlockCUDA/tree/7d726ae90efa8277a061d9988cbde9576ed2acd8) using WSL, PyTorch 2.8.0+cu128 and Windows Vulkan. Largest absolute logit differences from CPU were 1.96e-5 for CUDA and 2.57e-5 for hybrid Vulkan. The small throughput difference falls within the observed run-to-run variation. Earlier fine-grained profiling added overhead and made those timings unreliable for this comparison.
+
+The handwritten Vulkan worker runs all 22 decoder layers and keeps activations and the KV cache on the GPU. The CPU handles embeddings, final normalization, the vocabulary projection and greedy selection. This result covers one model, prompt, precision and GPU. It does not establish general CUDA parity, automatic TensorRT conversion or performance against optimized inference engines.
+
+### Reproduce the benchmark
+
+Run `bash tinyllama-bench-wsl.sh` in WSL. It installs PyTorch 2.8.0 cu128 and Transformers 4.57.3 into a separate user virtual environment. Budget several GB of downloads and disk, enough host RAM for two FP32 models during loading, and about 10 GiB free GPU memory for simultaneous CUDA and Vulkan use. Exit the chat worker first. The script uses the same pinned snapshot as the chat and writes a timestamped local JSON report.
+
+The fixed chat prompt is “hello there”. Batch size one, FP32, eager PyTorch CUDA with TF32 disabled versus the hybrid Vulkan worker. Both cache keys and values. The untimed check compares each backend to CPU on identical prefixes for 128 greedy outputs, including positions after EOS. A mismatch stops the test. One warmup precedes five alternating rounds. Timed rounds regenerate independently and check IDs afterward. The clock for first-token latency covers an already tokenized prompt with empty KV cache. Decode throughput covers the next 127 tokens including greedy selection, excluding printing, load and prompt processing. GPU synchronization occurs at interval boundaries. These are end-to-end path timings on the same machine, not a kernel-only or TensorRT comparison. Override with `--tokens 64 --rounds 3` for a shorter run.
+
+### Incremental Vulkan decoder · experimental
+
+Run `bash tinyllama-model-wsl.sh --cached --chatrtx --tokens 32` with the prerequisites below. This alternative to `--resident` uploads 154 matrices and 44 normalization vectors, then checks greedy IDs and logits against CPU inference for up to three tokens before opening the console. For longer reference checks omit `--chatrtx`. The first timing includes prompt processing. Subsequent steps reuse cached keys and values. Each new input position submits all 22 decoder layers together, keeping intermediate activations and residuals in device memory. CPU embedding lookup, final normalization, vocabulary projection and token selection remain. This is a handwritten TinyLlama experiment.
+
+Each independent question has a 256-position context including formatting. Prompt processing runs one position at a time. Changing the prefix resets the cache. The original 32-position path remains available via `--resident`. Run `python3 experimental/tinyllama/test_cached.py` with NumPy for cache logic and rotary attention reference checks.
+
+### ChatRTX streaming console experiment
+
+Run `bash tinyllama-model-wsl.sh --resident --chatrtx --tokens 12` with the WSL setup below. Try a short question like “Capital of Japan?” and type `exit` to quit. Each question starts fresh. The 32-token input limit includes chat formatting and previous generated tokens within that answer. Each token recomputes the prefix.
+
+This fetches the [NVIDIA ChatRTX streaming example](https://github.com/NVIDIA/ChatRTX/blob/142025c1e85906454b29fd49549fb9ea29a07ea8/ChatRTX_APIs/ChatRTX/examples/inference_streaming.py) at runtime, verifies SHA-256 and runs only its prompt, streaming and cleanup loop. Copyright (c) 2024–2025 NVIDIA CORPORATION & AFFILIATES. The linked source retains the MIT notice. A project-specific adapter replaces setup and TensorRT inference with our hybrid TinyLlama worker. Prompts stay local. NVIDIA deprecated ChatRTX. This experiment excludes the Electron GUI, voice, document retrieval and NVIDIA model manager.
+
+To trace a separate ChatRTX checkout, use `./ucc ./ChatRTX --trace ChatRTX_App/ChatRTXUI/src/bridge_commands/chatbot/chatbot.js > chat.json`. JavaScript imports, unique Python filenames and nested setup.py packages are candidate edges. This static trace does not generate the adapter.
+
+### Follow a project from its entry point
+
+In cuBot, open the project folder and type `trace examples/llm-api/quickstart_example.py` for an existing [TensorRT-LLM source checkout](https://github.com/NVIDIA/TensorRT-LLM). Or use the CLI.
+
+```sh
+./ucc ./TensorRT-LLM --trace examples/llm-api/quickstart_example.py > trace.json
+```
+
+The JSON lists reachable files, the first parent, candidate dependencies with line numbers, Python definitions, CUDA kernels and unresolved references. It follows local imports, literal Python extension source lists, includes and simple build file references without running project code. Only files in the scanned tree are eligible. Standard library and installed modules can appear as unresolved. Conditional imports may add unused paths. Generated sources, dynamic loading and binary bindings can break the chain. Trace is a static map, independent of the project build. It cannot yet replace TensorRT-LLM.
+
+For lazy model selection, try `./ucc ./TensorRT-LLM --architecture LlamaForCausalLM > llama.json` or type `architecture LlamaForCausalLM` in cuBot after opening the checkout. This locates a unique literal register_auto_model decorator and traces from that file. The report lists candidate constructor calls by class and torch.ops references by file, including optional paths. These are static hints. They do not establish runtime dispatch, native kernel coverage or automatic replacement.
+
+### TinyLlama experiment
+
+`bash tinyllama-wsl.sh` uses the GEMM WSL prerequisites below to check handwritten Vulkan kernels on synthetic inputs. Checks cover RMSNorm, split-half rotary embeddings with causal grouped-query attention and stable softmax (32 query heads, four KV heads, 64 dimensions, sequences of 1, 7 and 32), and SwiGLU (width 5632). The attention fixture starts with projected Q, K and V. No KV cache or learned projections are exercised. No model download.
+
+For a real-weight comparison run `bash tinyllama-model-wsl.sh`. This explicitly installs CPU PyTorch and Transformers 4.57.3 in a dedicated user virtual environment (requires python3-venv) and downloads the [TinyLlama chat checkpoint](https://huggingface.co/TinyLlama/TinyLlama-1.1B-Chat-v1.0) to the Hugging Face cache. Allow several GB of free disk and RAM. The snapshot ID is printed. To reuse local files with dependencies already installed, use `bash tinyllama-wsl.sh --model /path/to/snapshot`. Use `--tokens 4` (default) and optionally `--prompt`. Prompt length plus requested tokens must be at most 33. Each greedy step recomputes the full prefix with 88 Vulkan runner invocations and stops on EOS or mismatch. This checks correctness, not speed. The download uses checkpoint revision fe8a4ea1ffedaf415f4da2f062534de366a451e6.
+
+For experimental GPU projections run `bash tinyllama-model-wsl.sh --resident --tokens 2`. A single worker caches all 154 FP32 decoder matrices across tokens. Allow 4 GiB of free host-visible, coherent, device-local Vulkan memory plus driver overhead. Each step makes 242 synchronous dispatches. Activations still cross the host boundary and PyTorch still handles embeddings, residuals, final normalization, the output head and a full CPU reference. Startup includes a projection reuse check. WSL sends each projection matrix through a separate temporary file (up to 44 MiB for TinyLlama), removed after the worker replies. Set UCC_PIPE_WEIGHTS=1 to use the original pipe transport. Omit `--resident` to return to the original path.
+
+The first pass is the original CPU model. The second runs all 22 decoder layers with a hybrid implementation using Vulkan for both RMSNorms, rotary causal attention and SwiGLU. By default PyTorch handles projections, residuals, embeddings, final normalization and the output head. The check compares each layer’s states (absolute and relative tolerances 0.0005), final-position logits (absolute 0.005, relative 0.001) and the greedy next token ID. This is an isolated experiment, independent of source tracing.
+
+Run `./ucc` or `python3 ucc.pyz` to open cuBot. It inventories the current directory locally. Type `open /path/to/My Project`, then `scan project`, `port this project to Vulkan` or `build this project`. The local prompt understands fixed commands and asks before compiling. No source goes to a model. Type `chat` for the separate browser guide.
+
+```sh
+./ucc --scan ./MyProject
+./ucc ./MyProject --target vulkan
+./ucc ./MyProject --target opencl
+./ucc ./MyProject --build --target cpu
+python3 -S test_project.py
+```
+
+Project translation defaults to Vulkan. Use `./ucc ./MyProject --all --build` or tell cuBot “Crawl this project and build it for everything.” Omit `--build` for source generation only. The `-ucc-all` directory contains separate vulkan, opencl and cpu folders and a combined report.json showing compiled files and blockers. Each target gets a turn even when another compiler is missing. Run numerical checks separately.
+
+The CLI writes a fresh sibling tree such as `MyProject-ucc-vulkan` with a per-file `report.json`. Choose a different destination with `-o` (the directory must not exist). The console adds a numeric suffix on repeat runs. Scan mode prints JSON only. Conversion returns 1 for blockers or no output, and retains successful artifacts. A clean report does not prove numerical correctness.
+
+Only use `--build` on trusted code. It invokes g++ for C++17 shared libraries and supported CPU hosts, glslangValidator for SPIR-V or clang for OpenCL LLVM bitcode. Generated programs are never automatically run. Review outputs before use and preserve upstream notices.
+
+This is a lexical scan of common source and build files, skipping symlinks, virtual environments and files over 4 MB. It extracts simple CUDA kernels and standalone PTX. It does not preprocess macros, resolve the full dependency graph, execute build scripts, link arbitrary projects or replace libraries such as cuDNN. Host rewriting covers a single synchronous 256-thread 1D ceil_div launch with simple managed float buffers. GPU host integration remains manual.
+
+### Two pinned NVIDIA checks
+
+- [vectorAdd](https://github.com/NVIDIA/cuda-samples/tree/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/0_Introduction/vectorAdd) — place vectorAdd.cu alone in a directory called vectorAdd. Run `./ucc vectorAdd --build`, then `./vectorAdd-ucc-cpu/vectorAdd.cu/host.exe 65537`. The original serial comparison matched the translated CPU kernel at 1, 257, 65537 and 1048576 elements. Both ran on CPU. Check the printed result because the sample can exit successfully on mismatch.
+- [cudaTensorCoreGemm](https://github.com/NVIDIA/cuda-samples/tree/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/3_CUDA_Features/cudaTensorCoreGemm) — both kernels flagged for unsupported WMMA matrix operations. No successful inference or GPU execution is claimed.
+
 **New in 0.3.0** · [Compile a restricted PTX kernel](experimental/ptx/README.md) to C++17, OpenCL C or Vulkan without the original CUDA source. Includes local validation and an optional NVIDIA driver comparison.
 
 **Timing note.** Earlier PTX benchmark results were unreliable because collecting timings too frequently added overhead.
@@ -241,3 +322,15 @@ The most useful contribution right now is a small kernel you can share, an input
 Type `validate my gpu` in the console from a full checkout. Select `vk` or `cl`. The local test runs standard kernels, workgroups and two analytic fluid profiles. It writes a JSON report in the current directory. Device labels come from the fluid runs and are not proof of hardware acceleration. Only use UCC_VK_RUNNER with a trusted executable. It also applies to standard Vulkan validation.
 
 **No reporting service is configured.** This preview makes no automatic uploads or public posts. The report includes OS family, backend, external runner flag, recognized device and driver text, outcomes and fluid error metrics. Inspect it before sharing. A future configured community service requires affirmative acceptance before running and automatically sends subsequent community reports, including failures. The console asks again if the terms or destination change. Type `reset consent` to clear stored acceptance. This does not remove previously delivered reports. Separate offline translation and validation commands remain available.
+
+### Try NVIDIA cudaTensorCoreGemm on Vulkan
+
+On WSL, run `bash gemm-wsl.sh` from the checkout. This builds a temporary Windows runner using MinGW-w64 and the Windows Vulkan SDK. Install glslangValidator in WSL. Pass a local sample path to skip downloading.
+
+Run `python3 -S test_gemm.py` with glslangValidator, g++, Vulkan headers, loader and a compatible device. Pass a local .cu path to skip downloading the [pinned sample](https://github.com/NVIDIA/cuda-samples/blob/0ec046d5e99d7214cc8e9fbac2cc1e66f3019878/cpp/3_CUDA_Features/cudaTensorCoreGemm/cudaTensorCoreGemm.cu). Set UCC_VK_RUNNER to use a compatible prebuilt runner. Temporary builds leave existing reports intact.
+
+The project-crawler adapter recognizes this exact source by digest and substitutes a handwritten 16×16 tiled Vulkan shader for the operation shared by both kernel paths. The test host checks every output of four reduced square cases (16, 32, 48 and 128) against a CPU reference, plus input and guard integrity. Packed FP16 inputs, column-major B, FP32 accumulation, alpha 1.1 and beta 1.2. Absolute tolerance 0.00005 for these fixtures.
+
+This is a sample-specific math check. General WMMA translation, native Tensor Core acceleration, the original 4096-square application and native CUDA timing remain untested here.
+
+The same pinned sample also emits standalone CPU and OpenCL GEMM kernels with arguments A, B, C, D and square side n. Supply separate float arrays with half inputs expanded to float, B in column-major order and n² OpenCL work items. The WSL test above exercises Vulkan only. This sample does not run an inference engine.
