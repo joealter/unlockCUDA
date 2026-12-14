@@ -54,7 +54,11 @@ def worker(tmp,model,torch,binary=None,variants=False):
     else:
         subprocess.run(['glslangValidator','--quiet','-V',HERE/'cached.comp','-o',spv],check=True)
     shaders = [spv]
-    if variants:
+    if variants == 'pyramid':
+        shader = tmp/'pyramid.spv'
+        subprocess.run(['glslangValidator','--quiet','-V','-DPYRAMID=1',HERE/'cached.comp','-o',shader],check=True)
+        shaders.append(shader)
+    elif variants:
         for rows in (2,4,"vec4"):
             shader = HERE/f'rows{rows}.spv'
             if not shader.exists() or shader.stat().st_mtime_ns < (HERE/'cached.comp').stat().st_mtime_ns:

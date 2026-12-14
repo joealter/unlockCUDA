@@ -4,6 +4,13 @@
 
 ## project-crawler · experimental branch
 
+### Token pyramid experiment
+
+Run `bash tinyllama-model-wsl.sh --project-test --pyramid --tokens 16` with the WSL setup below. This opt-in test compares full attention with approximate attention on the same CPU-generated prefixes. It never selects the approximation for normal inference. By default the 96-token case is a short-context control, followed by 144 and 241 tokens. For custom inputs use the same --workloads JSON format as the tuner. All prompts are evaluated.
+
+Starting at position 128, every eighth position uses full attention. Each head ranks older complete 32-token blocks by summed attention probability. For the next seven positions it skips the lowest-mass block and the lowest-mass eight-token child in each other eligible block. The first 32 tokens, previous complete block and current block stay visible. All keys and values remain resident. Refreshing the tags cannot undo changes already propagated into the KV cache.
+
+The local pyramid.json records agreement of greedy IDs, maximum logit differences and four sustained hybrid decode timings per path after warmup. The logical skip fraction counts excluded token positions during timed decode. It does not measure DRAM traffic or VRAM savings. Agreement under fixed inputs does not guarantee identical free-running generations. The NumPy test in test_llama_lower.py checks the approximate shader against a separate implementation across 256 positions.
 ### Experimental Llama projection tuning
 
 Run `bash tinyllama-model-wsl.sh --project-test --tune-memory --tokens 16` with the checkpoint prerequisites below. This tests baseline, two and four rows per group sharing activation reads, and four adjacent FP32 weights per vector load. All variants use the same device-resident weights. No page eviction or duplicate model allocation is involved.

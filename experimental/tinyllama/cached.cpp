@@ -24,7 +24,7 @@ struct Buffer {
   char* ptr=nullptr;
 };
 int main(int argc,char** argv){
-  if(argc!=3 && argc!=5 && argc!=6) return 2;
+  if(argc!=3 && argc!=4 && argc!=5 && argc!=6) return 2;
 #ifdef _WIN32
   _setmode(0,_O_BINARY);
   _setmode(1,_O_BINARY);
@@ -41,7 +41,7 @@ int main(int argc,char** argv){
   auto gpu = devices.at(getenv("UC_DEVICE") ? atoi(getenv("UC_DEVICE")) : 0);
   VkPhysicalDeviceProperties props;
   vkGetPhysicalDeviceProperties(gpu, &props);
-  if(argc>=5) cerr<<"Tuning on "<<props.deviceName<<endl;
+  if(argc>=4) cerr<<"Tuning on "<<props.deviceName<<endl;
   vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, nullptr);
   vector<VkQueueFamilyProperties> families(count);
   vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, families.data());
@@ -128,11 +128,12 @@ int main(int argc,char** argv){
 
   // Slot zero contains activations and the per-layer 256-position KV cache.
   const unsigned sizes[]={H,H*H,H*D,H*D,H*H,H,H*F,H*F,H*F};
+  const unsigned stride=T*2*D+(argc==4 ? 2*(H/64) : 0);
   Buffer buffers[9*L+1]{};
   vector<char> staging;
   for(unsigned id=0;id<=9*L;++id){
       auto &b=buffers[id];
-      b.bytes=4*(id?sizes[(id-1)%9]:KV+L*T*2*D);
+      b.bytes=4*(id?sizes[(id-1)%9]:KV+L*stride);
       if(b.bytes>props.limits.maxStorageBufferRange) return 5;
       VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
       bi.size=b.bytes; bi.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
@@ -198,7 +199,7 @@ int main(int argc,char** argv){
     }
     vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipelines[variant]);
     for(unsigned l=0;l<L;++l){
-      const unsigned cache=KV+l*T*2*D;
+      const unsigned cache=KV+l*stride;
       auto run=[&](unsigned slot,unsigned op,unsigned src,unsigned dst,unsigned cols,unsigned groups){
         VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         barrier.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;
@@ -208,7 +209,7 @@ int main(int argc,char** argv){
         vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipelineLayout,0,1,&sets[l*9+slot],0,nullptr);
         unsigned args[]={op,src,dst,cols,pos,cache};
         vkCmdPushConstants(cb,pipelineLayout,stage,0,sizeof args,args);
-        vkCmdDispatch(cb,(variant<3 && (op==1 || op==2)) ? groups>>variant : groups,1,1);
+        vkCmdDispatch(cb,(argc!=4 && variant<3 && (op==1 || op==2)) ? groups>>variant : groups,1,1);
       };
       constexpr unsigned N=H,Q=2*H,A=3*H,G=4*H,U=G+F;
       run(0,0,0,N,0,1); // input RMSNorm

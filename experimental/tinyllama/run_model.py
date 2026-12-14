@@ -115,21 +115,79 @@ def tune(step,model,torch,cases,count):
     return winner
 
 
+def pyramid_test(step,model,torch,cases,count):
+    """Compare both paths on identical CPU-generated prefixes, without selecting a winner."""
+    from statistics import median
+    from time import perf_counter
+    results = []
+    for ids in cases:
+        print('Pyramid test, prompt tokens',len(ids),flush=True)
+        sequence = list(ids)
+        refs = []
+        for _ in range(count):
+            ref = model(input_ids=torch.tensor([sequence]),use_cache=False).logits[0,-1].clone()
+            refs.append(ref)
+            sequence.append(int(ref.argmax()))
+        def run(v):
+            logits = []
+            for pos,token in enumerate(sequence[:-1]):
+                h = step(pos,token,v)
+                if pos>=len(ids)-1:
+                    output = model.lm_head(model.model.norm(h))[0]
+                    logits.append(output)
+                    if pos==len(ids)-1:
+                        start = perf_counter()
+            elapsed = (perf_counter()-start)*1000/(count-1)
+            values = torch.stack(logits)
+            if not torch.isfinite(values).all():
+                raise ValueError('nonfinite logits')
+            return elapsed,values
+
+        reference = torch.stack(refs)
+        _,dense = run(0)
+        torch.testing.assert_close(dense,reference,atol=.005,rtol=.001)
+        if not torch.equal(dense.argmax(-1),reference.argmax(-1)):
+            raise ValueError('dense CPU/Vulkan token mismatch')
+        _,tree = run(1)
+        matches = int((tree.argmax(-1)==dense.argmax(-1)).sum())
+        error = float((tree-dense).abs().max())
+        samples = [[],[]]
+        for v in (0,1,1,0,1,0,0,1):
+            elapsed,values = run(v)
+            torch.testing.assert_close(values,tree if v else dense,atol=.005,rtol=.001)
+            samples[v].append(elapsed)
+        a,b = map(median,samples)
+        positions = range(len(ids),len(sequence)-1)
+        skipped = sum(32+8*(p//32-3) for p in positions if p>=128 and p%8)
+        fraction = skipped/sum(p+1 for p in positions)
+        print(f'Dense {a:.3f} vs pyramid {b:.3f} ms/token, {a/b:.3f}x, '
+              f'{fraction:.1%} logical KV positions skipped, top IDs {matches}/{count}, '
+              f'max logit delta {error:.4g}',flush=True)
+        results.append(dict(prompt_length=len(ids),tokens=count,matched=matches,
+                            max_logit_delta=error,logical_skip_fraction=fraction,
+                            dense_ms=samples[0],pyramid_ms=samples[1]))
+        (HERE/'pyramid.json').write_text(json.dumps(results,indent=2))
+    print('Experiment complete. Dense attention remains the default.')
+
+
 def main():
     import torch
     from transformers import AutoTokenizer, LlamaForCausalLM
     parser = argparse.ArgumentParser()
     parser.add_argument('--prompt',default='The capital of France is')
     parser.add_argument('--tokens',type=int,default=4)
-    parser.add_argument('--tune-memory',action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--tune-memory',action='store_true')
+    modes.add_argument('--pyramid',action='store_true')
     parser.add_argument('--workloads',type=Path)
     args = parser.parse_args()
-    if args.workloads and not args.tune_memory:
-        parser.error('--workloads requires --tune-memory')
+    if args.workloads and not (args.tune_memory or args.pyramid):
+        parser.error('--workloads requires --tune-memory or --pyramid')
     report = json.loads((HERE/'report.json').read_text())
     if not report['built']:
         parser.error('rebuild with --build')
-    (HERE/'validation.json').unlink(missing_ok=True)
+    if not args.pyramid:
+        (HERE/'validation.json').unlink(missing_ok=True)
     folder = report['model']
     tok = AutoTokenizer.from_pretrained(folder,local_files_only=True,trust_remote_code=False)
     ids = tok(args.prompt).input_ids
@@ -144,6 +202,13 @@ def main():
             or c.rms_norm_eps != 1e-5 or c.attention_bias or c.mlp_bias):
         raise ValueError('model changed since build')
     binary = HERE/'cached.exe' if (HERE/'cached.exe').exists() else HERE/'cached'
+    if args.pyramid:
+        cases = workloads(tok,ids,args.tokens,args.workloads)
+        if not args.workloads:
+            cases = [cases[1],cases[3],cases[2]]
+        with tempfile.TemporaryDirectory() as tmp, torch.inference_mode(), worker(
+                Path(tmp),model,torch,binary,'pyramid') as step:
+            return pyramid_test(step,model,torch,cases,args.tokens)
     generated = []
     worst = 0.
     choice = HERE/'tuning.json'

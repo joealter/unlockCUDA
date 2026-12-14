@@ -12,7 +12,7 @@ CONFIG = dict(architectures=['LlamaForCausalLM'],model_type='llama',hidden_act='
               num_attention_heads=2,num_key_value_heads=1,max_position_embeddings=256)
 
 
-def reference(x, weights):
+def reference(x, weights, pyramid=False):
     def norm(a, w):
         return a*w/np.sqrt(np.mean(a*a,axis=1,keepdims=True)+1e-5)
 
@@ -28,6 +28,19 @@ def reference(x, weights):
         scores = np.where(np.tri(len(x))[:,None,:],scores,-np.inf)
         prob = np.exp(scores-scores.max(axis=-1,keepdims=True))
         prob /= prob.sum(axis=-1,keepdims=True)
+        if pyramid:
+            for pos in range(128,len(x),8):
+                for head in range(2):
+                    groups = prob[pos,head,32:(pos//32-1)*32].reshape(-1,4,8).sum(axis=2)
+                    cold = groups.sum(axis=1).argmin()
+                    following = prob[pos+1:pos+8,head]
+                    for group,leaf in enumerate(groups.argmin(axis=1)):
+                        start = (group+1)*32
+                        if group==cold:
+                            following[:,start:start+32] = 0
+                        else:
+                            following[:,start+leaf*8:start+leaf*8+8] = 0
+                    following /= following.sum(axis=1,keepdims=True)
         x = x + (prob @ (h@v.T)).reshape(len(x),128) @ o.T
         h = norm(x,m)
         gate = h@g.T
@@ -74,6 +87,16 @@ def test_generated():
         for result in actual:
             np.testing.assert_allclose(result,expected,rtol=1e-4,atol=1e-5)
         print('PASS generated decoder, max error',abs(actual-expected).max())
+        pyramid = out/'pyramid.spv'
+        subprocess.run(['glslangValidator','-V','-DPYRAMID=1',out/'cached.comp','-o',pyramid],check=True)
+        x = rng.normal(size=(256,128)).astype('<f4')
+        payload = b'W'*18+b''.join((65536+i).to_bytes(4,'little')+row.tobytes()
+                                     for i,row in enumerate(x))
+        raw = subprocess.check_output([out/'cached',shaders[0],pyramid,tmp/'w'],input=payload,timeout=90)
+        actual = np.frombuffer(raw[18:],dtype='<f4').reshape(x.shape)
+        expected = reference(x,weights,pyramid=True)
+        np.testing.assert_allclose(actual,expected,rtol=1e-4,atol=1e-5)
+        print('PASS pyramid, 256 positions, max error',abs(actual-expected).max())
 
 
 if __name__ == '__main__':
