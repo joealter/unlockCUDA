@@ -14,18 +14,23 @@ class Client:
         self.proc = proc
         self.slots = {}
         self.calls = 0
+        self.pending = 'host processing'
 
     def request(self, op, slot, rows, cols, channels, *chunks):
         if not 1<=rows<=32:
             raise ValueError('invalid row count')
+        label = ('RMSNorm','attention','SwiGLU','projection')[op]
+        self.pending = f'sending {label} slot {slot}'
         stream = self.proc.stdin
         stream.write(struct.pack('<5I',op,slot,rows,cols,channels))
         for data in chunks:
             stream.write(data)
         stream.flush()
+        self.pending = f'waiting for {label} slot {slot}'
         data = self.proc.stdout.read(4*rows*channels)
         if len(data)!=4*rows*channels:
             raise RuntimeError('short Vulkan reply, check device memory and driver')
+        self.pending = 'host processing'
         self.calls += 1
         out = array('f')
         out.frombytes(data)
