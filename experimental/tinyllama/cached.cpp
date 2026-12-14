@@ -128,7 +128,8 @@ int main(int argc,char** argv){
 
   // Slot zero contains activations and the per-layer 256-position KV cache.
   const unsigned sizes[]={H,H*H,H*D,H*D,H*H,H,H*F,H*F,H*F};
-  const unsigned stride=T*2*D+(argc==4 ? 2*(H/64) : 0);
+  if(argc==4 && (H/D)%2) return 11;
+  const unsigned stride=T*2*D;
   Buffer buffers[9*L+1]{};
   vector<char> staging;
   for(unsigned id=0;id<=9*L;++id){
@@ -217,7 +218,7 @@ int main(int argc,char** argv){
       run(2,1,N,cache+pos*2*D,H,D);
       run(3,1,N,cache+pos*2*D+D,H,D);
       run(0,3,Q,0,0,(H+D)/64); // RoPE
-      run(0,4,Q,A,0,H/64); // attention
+      run(0,4,Q,A,0,(argc==4 && variant==1) ? H/128 : H/64); // attention
       run(4,2,A,0,H,H); // output projection plus residual
       run(5,0,0,N,0,1);
       run(6,1,N,G,H,F);

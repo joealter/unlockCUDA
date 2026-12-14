@@ -19,6 +19,9 @@ layout(push_constant) uniform Args { uint op,src,dst,cols,pos,cacheBase; };
 #endif
 shared float sums[64*ROWS];
 shared float score[256];
+#ifdef PYRAMID
+shared float hotK[512],hotV[512];
+#endif
 
 float reduceSum(float value){
     uint i=gl_LocalInvocationID.x;
@@ -93,19 +96,35 @@ void main(){
         barrier();
         x[base+lane]=a*cos(angle)+(lane<32u ? -b : b)*sin(angle);
     }else if(op==4u){
-        uint base=cacheBase+row/(H/D)*64u;
 #ifdef PYRAMID
-        uint tag=cacheBase+512u*D+2u*row;
-        uint skip=0u;
-        if(pos>=128u && pos%8u!=0u)
-            skip=uint(x[tag]) | (uint(x[tag+1u])<<16u);
+        // Pair heads inside one GQA group. Dense logical hit counts are
+        // known from age. Equal-size older blocks always have more hits.
+        uint first=2u*row;
+        uint base=cacheBase+first/(H/D)*64u;
+        const uint hot=0u;
+        for(uint k=0u;k<8u && hot+k<=pos;++k){
+            uint i=base+(hot+k)*(2u*D)+lane;
+            hotK[k*64u+lane]=x[i];
+            hotV[k*64u+lane]=x[i+D];
+        }
+        barrier();
+        for(uint head=first;head<first+2u;++head){
+#else
+        uint head=row;
+        uint base=cacheBase+head/(H/D)*64u;
 #endif
         for(uint t=lane;t<=pos;t+=64u){
-#ifdef PYRAMID
-            if((skip & (1u<<(t/8u)))!=0u){ score[t]=-3.402823e38; continue; }
-#endif
             float s=0.0;
-            for(uint i=0u;i<64u;++i) s+=x[src+row*64u+i]*x[base+t*(2u*D)+i];
+            for(uint i=0u;i<64u;++i){
+#ifdef PYRAMID
+                float key;
+                if(t>=hot && t<hot+8u) key=hotK[(t-hot)*64u+i];
+                else key=x[base+t*(2u*D)+i];
+#else
+                float key=x[base+t*(2u*D)+i];
+#endif
+                s+=x[src+head*64u+i]*key;
+            }
             score[t]=s*0.125;
         }
         barrier();
@@ -114,39 +133,24 @@ void main(){
             for(uint t=1u;t<=pos;++t) peak=max(peak,score[t]);
             for(uint t=0u;t<=pos;++t){score[t]=exp(score[t]-peak);total+=score[t];}
             for(uint t=0u;t<=pos;++t) score[t]/=total;
-#ifdef PYRAMID
-            // Each head labels complete 32-token parents and 8-token leaves.
-            // Preserve parent zero, the previous parent and current partial one.
-            if(pos>=128u && pos%8u==0u){
-                float lowest=2.0;
-                uint cold=0u, mask=0u;
-                for(uint p=1u;p+1u<pos/32u;++p){
-                    float mass=0.0, minimum=2.0;
-                    uint leaf=0u;
-                    for(uint j=0u;j<4u;++j){
-                        float m=0.0;
-                        for(uint k=0u;k<8u;++k) m+=score[p*32u+j*8u+k];
-                        mass+=m;
-                        if(m<minimum){ minimum=m; leaf=j; }
-                    }
-                    mask|=1u<<(p*4u+leaf);
-                    if(mass<lowest){ lowest=mass; cold=p; }
-                }
-                mask|=15u<<(cold*4u);
-                x[tag]=float(mask & 65535u);
-                x[tag+1u]=float(mask>>16u);
-            }
-#endif
         }
         barrier();
         float s=0.0;
         for(uint t=0u;t<=pos;++t){
 #ifdef PYRAMID
-            if((skip & (1u<<(t/8u)))!=0u) continue;
+            float value;
+            if(t>=hot && t<hot+8u) value=hotV[(t-hot)*64u+lane];
+            else value=x[base+t*(2u*D)+D+lane];
+#else
+            float value=x[base+t*(2u*D)+D+lane];
 #endif
-            s+=score[t]*x[base+t*(2u*D)+D+lane];
+            s+=score[t]*value;
         }
-        x[dst+row*64u+lane]=s;
+        x[dst+head*64u+lane]=s;
+#ifdef PYRAMID
+        barrier();
+        }
+#endif
     }else{
         uint i=gl_GlobalInvocationID.x;
         float a=x[src+i], z=exp(-abs(a));

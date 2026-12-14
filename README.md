@@ -4,13 +4,14 @@
 
 ## project-crawler · experimental branch
 
-### Token pyramid experiment
+### Full-attention cache experiment
 
-Run `bash tinyllama-model-wsl.sh --project-test --pyramid --tokens 16` with the WSL setup below. This opt-in test compares full attention with approximate attention on the same CPU-generated prefixes. It never selects the approximation for normal inference. By default the 96-token case is a short-context control, followed by 144 and 241 tokens. For custom inputs use the same --workloads JSON format as the tuner. All prompts are evaluated.
+Run `bash tinyllama-model-wsl.sh --project-test --pyramid --tokens 16`. The temporary build compares dense Vulkan attention with a paired-head workgroup sharing a 4 KiB cache for eight FP32 key/value pairs. All remaining positions are read from global memory. No attention positions are skipped. The cache lives for one dispatch. Each KV head must serve an even number of query heads.
 
-Starting at position 128, every eighth position uses full attention. Each head ranks older complete 32-token blocks by summed attention probability. For the next seven positions it skips the lowest-mass block and the lowest-mass eight-token child in each other eligible block. The first 32 tokens, previous complete block and current block stay visible. All keys and values remain resident. Refreshing the tags cannot undo changes already propagated into the KV cache.
+Each pair requests two keys and two values per visible token per step. After N steps, zero-based token i has 4 × (N − i) logical vector requests per head pair per layer. Summing children gives counts at widths 8, 32, 128 and 256, including partial blocks. These are inferred requests, not hardware cache hits. For dense attention the earliest block always wins cumulative counts, so the shader stages that block directly. There is no adaptive eviction or runtime counter traffic.
 
-The local pyramid.json records agreement of greedy IDs, maximum logit differences and four sustained hybrid decode timings per path after warmup. The logical skip fraction counts excluded token positions during timed decode. It does not measure DRAM traffic or VRAM savings. Agreement under fixed inputs does not guarantee identical free-running generations. The NumPy test in test_llama_lower.py checks the approximate shader against a separate implementation across 256 positions.
+The test checks decoder states at every position and generated logits bit for bit against dense Vulkan. It separately checks dense Vulkan against CPU with tolerance. The local pyramid.json contains counts for one sequence and four timings per path. Pairing also changes dispatch geometry, so the timings reflect both changes. Normal inference remains unchanged.
+
 ### Experimental Llama projection tuning
 
 Run `bash tinyllama-model-wsl.sh --project-test --tune-memory --tokens 16` with the checkpoint prerequisites below. This tests baseline, two and four rows per group sharing activation reads, and four adjacent FP32 weights per vector load. All variants use the same device-resident weights. No page eviction or duplicate model allocation is involved.

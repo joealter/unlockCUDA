@@ -115,6 +115,17 @@ def tune(step,model,torch,cases,count):
     return winner
 
 
+def hit_tree(positions):
+    """Logical vector requests per head pair in one layer, for one sequence."""
+    # Both heads request K and V at every step since a token was inserted.
+    counts = [4*(positions-i) for i in range(positions)]
+    levels = {'1':counts}
+    for width,fanout in ((8,8),(32,4),(128,4),(256,2)):
+        counts = [sum(counts[i:i+fanout]) for i in range(0,len(counts),fanout)]
+        levels[str(width)] = counts
+    return levels
+
+
 def pyramid_test(step,model,torch,cases,count):
     """Compare both paths on identical CPU-generated prefixes, without selecting a winner."""
     from statistics import median
@@ -129,9 +140,11 @@ def pyramid_test(step,model,torch,cases,count):
             refs.append(ref)
             sequence.append(int(ref.argmax()))
         def run(v):
+            states = []
             logits = []
             for pos,token in enumerate(sequence[:-1]):
                 h = step(pos,token,v)
+                states.append(h)
                 if pos>=len(ids)-1:
                     output = model.lm_head(model.model.norm(h))[0]
                     logits.append(output)
@@ -141,31 +154,33 @@ def pyramid_test(step,model,torch,cases,count):
             values = torch.stack(logits)
             if not torch.isfinite(values).all():
                 raise ValueError('nonfinite logits')
-            return elapsed,values
+            return elapsed,values,torch.cat(states)
 
         reference = torch.stack(refs)
-        _,dense = run(0)
+        _,dense,states = run(0)
         torch.testing.assert_close(dense,reference,atol=.005,rtol=.001)
         if not torch.equal(dense.argmax(-1),reference.argmax(-1)):
             raise ValueError('dense CPU/Vulkan token mismatch')
-        _,tree = run(1)
+        def check(values,hidden):
+            for label,a,b in (('decoder',hidden,states),('logits',values,dense)):
+                diff = a.contiguous().view(torch.int32)!=b.contiguous().view(torch.int32)
+                if diff.any():
+                    raise ValueError(f'{label} bit mismatch at {diff.nonzero()[0].tolist()}')
+        _,tree,hidden = run(1)
+        check(tree,hidden)
         matches = int((tree.argmax(-1)==dense.argmax(-1)).sum())
         error = float((tree-dense).abs().max())
         samples = [[],[]]
         for v in (0,1,1,0,1,0,0,1):
-            elapsed,values = run(v)
-            torch.testing.assert_close(values,tree if v else dense,atol=.005,rtol=.001)
+            elapsed,values,hidden = run(v)
+            check(values,hidden)
             samples[v].append(elapsed)
         a,b = map(median,samples)
-        positions = range(len(ids),len(sequence)-1)
-        skipped = sum(32+8*(p//32-3) for p in positions if p>=128 and p%8)
-        fraction = skipped/sum(p+1 for p in positions)
-        print(f'Dense {a:.3f} vs pyramid {b:.3f} ms/token, {a/b:.3f}x, '
-              f'{fraction:.1%} logical KV positions skipped, top IDs {matches}/{count}, '
-              f'max logit delta {error:.4g}',flush=True)
+        print(f'PASS identical decoder states and logits. Dense {a:.3f} vs cached {b:.3f} ms/token, {a/b:.3f}x',flush=True)
         results.append(dict(prompt_length=len(ids),tokens=count,matched=matches,
-                            max_logit_delta=error,logical_skip_fraction=fraction,
-                            dense_ms=samples[0],pyramid_ms=samples[1]))
+                            max_logit_delta=error,bit_identical=True,
+                            logical_hits_per_head_pair_per_layer=hit_tree(len(sequence)-1),
+                            dense_ms=samples[0],cached_ms=samples[1]))
         (HERE/'pyramid.json').write_text(json.dumps(results,indent=2))
     print('Experiment complete. Dense attention remains the default.')
 
@@ -203,6 +218,9 @@ def main():
         raise ValueError('model changed since build')
     binary = HERE/'cached.exe' if (HERE/'cached.exe').exists() else HERE/'cached'
     if args.pyramid:
+        if (c.num_attention_heads//c.num_key_value_heads)%2:
+            parser.error('paired cache needs an even number of query heads per KV head')
+        (HERE/'pyramid.json').unlink(missing_ok=True)
         cases = workloads(tok,ids,args.tokens,args.workloads)
         if not args.workloads:
             cases = [cases[1],cases[3],cases[2]]
