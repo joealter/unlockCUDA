@@ -201,6 +201,71 @@ def convert(root, out, row, target, compile_outputs):
         issues.append('host integration required')
 
 
+def bundle(root, data, deps, args, out):
+    import crawl
+    import hashlib
+    import zipfile
+
+    archive = out.with_name(out.name+'.zip')
+    if archive.exists() or archive.is_symlink():
+        raise ValueError('choose a new ZIP destination')
+    groups = [(root,data)] + deps
+    if any(out == base or base in out.parents for base,_ in groups):
+        raise ValueError('output must be outside all source directories')
+    graph = crawl.trace(root,data,args.package,deps)
+    out.mkdir(parents=True)
+    manifest = dict(entry=args.package, kind='kernel artifacts only', build=args.build,
+                    scan_error_count=len(graph['scan_errors']), files={}, sha256={})
+    targets = ('vulkan','opencl','cpu') if args.target=='all' else (args.target,)
+    failed = bool(graph['scan_errors'] or graph['unresolved_count'])
+    for index,(base,inventory_data) in enumerate(groups):
+        prefix = f'@dependency-{index-1}/' if index else ''
+        folder = Path('dependencies')/str(index-1) if index else Path('project')
+        for original in inventory_data['files']:
+            key = prefix+original['path']
+            if key not in graph['nodes']:
+                continue
+            node = graph['nodes'][key]
+            record = manifest['files'][key] = dict(edges=node['edges'], unresolved=node['unresolved'],
+                                                  blockers=node['blockers'], outputs={})
+            if node['blockers']:
+                failed = True
+                continue
+            if not original.get('kernels'):
+                record['status'] = 'reference only'
+                if original.get('launches') or original.get('dependencies') or node.get('native_ops'):
+                    record['blockers'].append('host integration required')
+                    failed = True
+                continue
+            for target in targets:
+                dest = out/folder/target
+                row = copy.deepcopy(original)
+                try:
+                    convert(base,dest,row,target,args.build)
+                except (OSError,ValueError,subprocess.TimeoutExpired) as exc:
+                    row['blockers'].append(str(exc))
+                if row['blockers'] or not row['artifacts']:
+                    failed = True
+                    record['blockers'].append(target+' incomplete (see local console)')
+                    print(key,target,row['blockers'])
+                paths = record['outputs'][target] = []
+                for rel in row['artifacts']:
+                    path = dest/rel
+                    if not path.is_file():
+                        raise ValueError('missing generated artifact')
+                    name = path.relative_to(out).as_posix()
+                    paths.append(name)
+                    manifest['sha256'][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    failed = failed or not manifest['sha256']
+    manifest['status'] = 'partial' if failed else 'kernels packaged'
+    (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    with zipfile.ZipFile(archive,'x',zipfile.ZIP_DEFLATED) as z:
+        for name in ['manifest.json',*sorted(manifest['sha256'])]:
+            z.write(out/name,name)
+    print(manifest['status'],archive)
+    return int(failed)
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog='ucc project-crawler', description=__doc__)
     parser.add_argument('root', nargs='?', default='.', type=Path)
@@ -208,6 +273,9 @@ def main(argv):
     targets = parser.add_mutually_exclusive_group()
     targets.add_argument('--target', choices=('cpu','opencl','vulkan'), default='vulkan')
     targets.add_argument('--all', action='store_const', dest='target', const='all')
+    parser.add_argument('--dependency-root', type=Path, action='append',default=[],
+                        help='additional import/include root for --trace, repeatable')
+    parser.add_argument('--package',metavar='ENTRY',help='bundle reachable translations and a manifest')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--architecture',help='trace a registered TensorRT model class')
     modes.add_argument('--trace', metavar='ENTRY', help='trace local dependencies without running code')
@@ -215,6 +283,14 @@ def main(argv):
     modes.add_argument('--build', action='store_true', help='compile generated files from trusted sources')
     args = parser.parse_args(argv)
     root = args.root.resolve()
+    if args.dependency_root and args.trace is None and not args.package:
+        parser.error('--dependency-root requires --trace or --package')
+    deps = []
+    for folder in args.dependency_root:
+        folder = folder.resolve()
+        if not folder.is_dir() or folder == folder.parent:
+            parser.error('choose an existing dependency directory')
+        deps.append((folder,inventory(folder)))
     if not root.is_dir():
         parser.error('expected a project directory')
     scan = args.scan or args.trace is not None or args.architecture is not None
@@ -225,16 +301,36 @@ def main(argv):
     out = (args.output or root.parent / (root.name + '-ucc-' + args.target)).resolve()
     if not scan and (out == root or root in out.parents or out.exists()):
         parser.error('choose a new output directory outside the source tree')
+    if args.package:
+        if scan:
+            parser.error('--package cannot be combined with a scan mode')
+        try:
+            return bundle(root,inventory(root),deps,args,out)
+        except (ValueError,OSError) as exc:
+            parser.error(str(exc))
+    if not scan and args.target == 'vulkan' and (root/'config.json').is_file():
+        config = root/'config.json'
+        if not config.is_symlink() and config.stat().st_size <= 1000000:
+            try:
+                metadata = json.loads(config.read_text())
+            except (ValueError, UnicodeError):
+                metadata = None
+            if isinstance(metadata,dict) and metadata.get('model_type') == 'llama':
+                try:
+                    import llama_lower
+                    return llama_lower.emit(root,out,args.build)
+                except (ImportError, ValueError, OSError, subprocess.CalledProcessError) as exc:
+                    parser.error(str(exc))
     data = inventory(root)
     if args.trace is not None or args.architecture is not None:
         import crawl
         try:
             graph = (crawl.architecture_trace(root,data,args.architecture) if args.architecture is not None
-                     else crawl.trace(root,data,args.trace))
+                     else crawl.trace(root,data,args.trace,deps))
         except ValueError as exc:
             parser.error(str(exc))
         print(json.dumps(graph,indent=2))
-        return int(bool(data['errors'] or any(n['blockers'] for n in graph['nodes'].values())))
+        return int(bool(graph.get('scan_errors',data['errors']) or any(n['blockers'] for n in graph['nodes'].values())))
     if scan:
         print(json.dumps(data, indent=2))
         return int(bool(data['errors']))

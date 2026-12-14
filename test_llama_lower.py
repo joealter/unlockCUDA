@@ -1,0 +1,68 @@
+"""End-to-end generated Vulkan test with independent NumPy reference."""
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import llama_lower
+
+CONFIG = dict(architectures=['LlamaForCausalLM'],model_type='llama',hidden_act='silu',
+              rms_norm_eps=1e-5,hidden_size=128,intermediate_size=256,num_hidden_layers=2,
+              num_attention_heads=2,num_key_value_heads=1,max_position_embeddings=256)
+
+
+def reference(x, weights):
+    def norm(a, w):
+        return a*w/np.sqrt(np.mean(a*a,axis=1,keepdims=True)+1e-5)
+
+    def rotate(a):
+        a = a.reshape(len(x),-1,64)
+        angle = np.arange(len(x))[:,None,None]*10000.**(-np.arange(32)/32)
+        p,r = np.split(a,2,axis=-1)
+        return np.concatenate([p*np.cos(angle)-r*np.sin(angle),r*np.cos(angle)+p*np.sin(angle)],axis=-1)
+
+    for n,q,k,v,o,m,g,u,d in weights:
+        h = norm(x,n)
+        scores = np.einsum('thd,sd->ths',rotate(h@q.T),rotate(h@k.T)[:,0])/8
+        scores = np.where(np.tri(len(x))[:,None,:],scores,-np.inf)
+        prob = np.exp(scores-scores.max(axis=-1,keepdims=True))
+        prob /= prob.sum(axis=-1,keepdims=True)
+        x = x + (prob @ (h@v.T)).reshape(len(x),128) @ o.T
+        h = norm(x,m)
+        gate = h@g.T
+        x = x + ((gate/(1+np.exp(-gate)))*(h@u.T))@d.T
+    return x
+
+
+def test_generated():
+    for change in [dict(hidden_size=129),dict(num_key_value_heads=3),dict(rope_scaling={'factor':2})]:
+        try:
+            llama_lower.layout({**CONFIG,**change})
+        except ValueError:
+            continue
+        raise AssertionError(change)
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        root = tmp/'arbitrary'
+        root.mkdir()
+        (root/'config.json').write_text(json.dumps(CONFIG))
+        subprocess.run([Path(__file__).resolve().parent/'ucc',root,'--build'],check=True)
+        out = tmp/'arbitrary-ucc-vulkan'
+        rng = np.random.default_rng(42)
+        shapes = [(128,), (128,128),(64,128),(64,128),(128,128),(128,),(256,128),(256,128),(128,256)]
+        weights = [[np.ones(s) if len(s)==1 else rng.normal(0,.05,s) for s in shapes] for _ in range(2)]
+        for i,w in enumerate(sum(weights,[]),1):
+            w.astype('<f4').tofile(tmp/f'w-{i}')
+        x = rng.normal(size=(5,128)).astype('<f4')
+        data = b'W'*18+b''.join(i.to_bytes(4,'little')+row.tobytes() for i,row in enumerate(x))
+        reply = subprocess.check_output([out/'cached',out/'cached.spv',tmp/'w'],input=data,timeout=60)
+        assert reply[:18] == b'K'*18
+        actual = np.frombuffer(reply[18:],dtype='<f4').reshape(x.shape)
+        expected = reference(x,weights)
+        np.testing.assert_allclose(actual,expected,rtol=1e-4,atol=1e-5)
+        print('PASS generated decoder, max error',abs(actual-expected).max())
+
+
+if __name__ == '__main__':
+    test_generated()

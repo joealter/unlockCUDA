@@ -38,21 +38,29 @@ class Cache:
 
 
 @contextmanager
-def worker(tmp,model,torch):
-    exe = os.getenv('UCC_CACHED')
+def worker(tmp,model,torch,binary=None):
+    hsize = model.config.hidden_size
+    d = model.config.num_key_value_heads*64
+    fsize = model.config.intermediate_size
+    if not binary and (hsize,d,fsize,model.config.num_hidden_layers) != (2048,256,5632,22):
+        raise ValueError('use the project compiler for other decoder shapes')
+    exe = binary or os.getenv('UCC_CACHED')
     if not exe:
         exe = tmp/'cached'
         subprocess.run(['g++','-std=c++17','-O3',HERE/'cached.cpp','-l:libvulkan.so.1','-o',exe],check=True)
     spv = tmp/'cached.spv'
-    subprocess.run(['glslangValidator','--quiet','-V',HERE/'cached.comp','-o',spv],check=True)
+    if binary:
+        spv = HERE/'cached.spv'
+    else:
+        subprocess.run(['glslangValidator','--quiet','-V',HERE/'cached.comp','-o',spv],check=True)
     base = str(tmp/'weight')
     if str(exe).endswith('.exe'):
         base = subprocess.check_output(['wslpath','-w',tmp],text=True).strip()+r'\weight'
         spv = subprocess.check_output(['wslpath','-w',spv],text=True).strip()
     proc = subprocess.Popen([exe,spv,base],stdin=-1,stdout=-1)
     try:
-        shapes = [(2048,),(2048,2048),(256,2048),(256,2048),(2048,2048),
-                  (2048,),(5632,2048),(5632,2048),(2048,5632)]
+        shapes = [(hsize,),(hsize,hsize),(d,hsize),(d,hsize),(hsize,hsize),
+                  (hsize,),(fsize,hsize),(fsize,hsize),(hsize,fsize)]
         for i,w in enumerate(weights(model),1):
             if tuple(w.shape)!=shapes[(i-1)%9] or w.dtype!=torch.float32:
                 raise ValueError(f'unexpected weight at {i}')
@@ -68,10 +76,10 @@ def worker(tmp,model,torch):
             h = model.model.embed_tokens(torch.tensor([token]))
             proc.stdin.write(struct.pack('<I',pos)+h.detach().numpy().tobytes())
             proc.stdin.flush()
-            data = proc.stdout.read(8192)
-            if len(data)!=8192:
+            data = proc.stdout.read(4*hsize)
+            if len(data)!=4*hsize:
                 raise RuntimeError(f'worker stopped at position {pos}')
-            return torch.frombuffer(bytearray(data),dtype=torch.float32).reshape(1,2048)
+            return torch.frombuffer(bytearray(data),dtype=torch.float32).reshape(1,hsize)
 
         yield forward
     finally:
@@ -122,4 +130,14 @@ def run(tmp,model,tok,torch,args):
             import chatrtx
             def predict(prefix):
                 return int(logits(prefix).argmax())
+            if args.test_entry:
+                def checked(prefix):
+                    reference = model(input_ids=torch.tensor([prefix]),use_cache=False).logits[0,-1]
+                    actual = logits(prefix)
+                    torch.testing.assert_close(actual,reference,atol=.005,rtol=.001)
+                    token = int(actual.argmax())
+                    if token != int(reference.argmax()):
+                        raise ValueError('chat token mismatch')
+                    return token
+                return chatrtx.replay(args.test_entry.read_bytes(),tok,checked,args.tokens,LIMIT)
             chatrtx.interact(tok,predict,args.tokens,LIMIT)

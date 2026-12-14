@@ -4,6 +4,73 @@
 
 ## project-crawler · experimental branch
 
+### PyTorch extension project test
+
+**RTX 4080 SUPER result.** On WSL with Windows Vulkan, [unlockCUDA a3fa344](https://github.com/joealter/unlockCUDA/commit/a3fa3447c282b93c2cdb9d4f9c65ca3b0b220a2e) passed all six cases against CPU PyTorch. The original Python autograd registration called the translated multiplication kernel twice per case, once for each input gradient.
+
+| Operation | Vulkan kernel | Dispatches |
+| --- | --- | ---: |
+| Forward multiply-add | `muladd_kernel` | 6 |
+| Gradients for both inputs | `mul_kernel` | 12 |
+| Addition into a caller-provided output tensor | `add_kernel` | 6 |
+| **Total** | | **24** |
+
+This checks numerical correctness for three kernels through the bridge. It does not measure performance or validate a full training run.
+
+Run `bash torch-wsl.sh --extension` in WSL with the prerequisites below or `python3 check_extension.py --fetch` on Linux. Use a fresh Python process. The test downloads three files from [PyTorch extension-cpp](https://github.com/pytorch/extension-cpp/tree/9f8446e25710c83d85ec26fc55f3ebed2b937767/extension_cpp/extension_cpp), verifies SHA-256 and executes the pinned Python operator and autograd registrations. Sources stay in a temporary directory.
+
+A test-specific bridge reads the operator schemas and kernel bindings, adapts the length-first signatures and scalar parameter, then sends CPU tensor data through the Vulkan runner. Six cases check multiply-add, both gradients and addition into a supplied output against eager CPU PyTorch. Each dispatch starts a process, so use this for correctness only. This bypasses the original native build and does not port the PyTorch framework or enable automatic extension discovery.
+
+### Package reachable translated dependencies
+
+```bash
+./ucc ./app --package main.py --dependency-root ./vendor --build -o ./dist
+```
+
+Use trusted sources with --build. The crawler writes a new dist/ tree and dist.zip containing manifest.json and generated kernel artifacts. Project kernels live under project/ and external kernels under dependencies/0/, dependencies/1/ and so on, in import-root order. Each retains its backend and relative source path. Repeat --dependency-root for other source directories. Omit --build for generated source only or add --all for all three targets.
+
+The manifest records import edges, unresolved references, blockers, output paths and SHA-256 hashes. Partial bundles return a nonzero status. Review the manifest and required license notices before redistribution. Host scripts, model weights, runtimes, original dependency trees and unrelated files are excluded. This packages translated kernels only. It does not assemble a runnable Python distribution or automatically export PyTorch graphs.
+
+### Follow dependencies and try PyTorch
+
+```bash
+./ucc ./app --trace main.py --dependency-root ./vendor --dependency-root ./sdk > graph.json
+bash torch-wsl.sh
+```
+
+Trace searches local sources and the supplied import and include roots in order. It follows static Python imports, literal extension sources and headers without executing the project. Inspect unresolved entries for dynamic imports and missing libraries. Use focused source directories. Each is scanned in full. Dependency tracing does not install or rewrite third-party packages.
+
+The second command is an independent numerical test. It uses the existing CUDA benchmark environment or UCC_PYTHON, MinGW, glslangValidator and Windows Vulkan SDK. On native Linux run python3 check_torch.py with PyTorch 2.8, NumPy and Vulkan build tools. Check the printed reference device. CPU is used when CUDA is unavailable.
+
+Call `torch_frontend.compile_graph(torch.export.export(module, inputs))` to emit a Vulkan compute shader for supported static FP32 graphs. The test compares a SiLU gate and a residual expression at six sizes each against eager PyTorch. Supports one or two equal-shaped contiguous inputs, add, subtract, multiply, negate and SiLU with one tensor output. No binary translation, learned parameters or automatic whole-application conversion yet.
+
+### Build a Llama checkpoint with the project compiler
+
+From the full checkout, point the crawler at a local Hugging Face model directory with a regular config.json, tokenizer and safetensors weights.
+
+```bash
+./ucc ./checkpoint --build
+python3 ./checkpoint-ucc-vulkan/run_model.py --tokens 4
+```
+
+For the reproducible WSL test use `bash tinyllama-model-wsl.sh --project-test --tokens 4`. This installs the model dependencies in the user virtual environment, fetches or reuses the pinned TinyLlama 1.1B Chat snapshot (about 2.2 GB) and runs those same two steps in a fresh cache directory. Keep the snapshot while using the generated files. The build needs glslangValidator and either Linux g++ with Vulkan development files or WSL with MinGW and a Windows Vulkan SDK. Use trusted local checkpoints. The generated Python runner uses PyTorch and Transformers 4.57.3. It checks each greedy ID and logit vector against CPU and saves validation.json on success.
+
+The compiler specializes our Vulkan kernels and C++ worker using the architecture, layer count, projection sizes and attention layout. It recognizes dense LlamaForCausalLM with 64-wide heads, standard RoPE (10000), SiLU, bias-free projections and RMS epsilon 1e-5. The cache holds 256 positions. CPU handles embeddings, final normalization, vocabulary projection and token selection. This path reads the checkpoint configuration directly. It does not translate arbitrary Python, TensorRT or CUDA application logic. The ChatRTX test below remains a separate adapter experiment.
+
+For a smaller independent numerical check, run `python3 test_llama_lower.py` on Linux with NumPy and Vulkan. It builds a two-layer model with synthetic weights and compares five incremental positions against full-prefix attention.
+
+### Run the ChatRTX project test
+
+From a full unlockCUDA checkout on WSL with the Windows Vulkan SDK, MinGW, glslangValidator, Git and python3-venv installed, run
+
+```bash
+python3 test_chatrtx_project.py --fetch --run
+```
+
+This downloads a temporary [NVIDIA ChatRTX checkout](https://github.com/NVIDIA/ChatRTX/tree/142025c1e85906454b29fd49549fb9ea29a07ea8), scans it, selects the streaming example by SHA-256 and traces its dependencies. The first run installs Python packages in the TinyLlama virtual environment and downloads about 2.2 GB of model weights. The WSL launcher builds the Vulkan worker and shader. After the Paris smoke test, the verified streaming loop receives “hello there” and then “exit”. Each generated token up to 32 or EOS must match the CPU greedy ID and pass a logit comparison (absolute tolerance 0.005, relative 0.001). Look for PASS and a new local chatrtx-*/report.json with validation marked passed. No results are uploaded.
+
+Omit `--run` for a scan only. Replace `--fetch` with `--project /path/to/ChatRTX` to reuse a checkout. The test uses our handwritten TinyLlama adapter for this exact entry. It exercises the console, not the entire NVIDIA application. For timing use the separate benchmark below.
+
 ### TinyLlama 1.1B on an RTX 4080 SUPER
 
 **Hybrid Vulkan and eager PyTorch CUDA delivered similar sustained throughput in this test. CUDA produced the first token about 6.9 times faster.** All 128 greedy token IDs matched the CPU reference on both paths.

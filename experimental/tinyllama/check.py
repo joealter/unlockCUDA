@@ -109,7 +109,10 @@ def main():
     parser.add_argument('--benchmark',action='store_true')
     parser.add_argument('--rounds',type=int,default=5)
     parser.add_argument('--report',type=Path)
+    parser.add_argument('--test-entry',type=Path)
     args = parser.parse_args()
+    if args.test_entry and not (args.cached and args.chatrtx):
+        parser.error('--test-entry requires cached ChatRTX')
     if args.benchmark and (not args.cached or args.chatrtx):
         parser.error('--benchmark requires --cached without --chatrtx')
     if args.report and (not args.benchmark or args.report.exists()):

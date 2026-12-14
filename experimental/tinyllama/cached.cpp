@@ -9,6 +9,12 @@
 #include <io.h>
 #include <fcntl.h>
 #endif
+#ifndef MODEL_H
+#define MODEL_H 2048
+#define MODEL_F 5632
+#define MODEL_L 22
+#define MODEL_D 256
+#endif
 using namespace std;
 #define VK(call) do { auto status=(call); if(status){cerr<<#call<<" failed "<<status<<endl; return 1;} }while(0)
 struct Buffer {
@@ -65,9 +71,10 @@ int main(int argc,char** argv){
   li.pBindings = binding;
   VkDescriptorSetLayout layout;
   VK(vkCreateDescriptorSetLayout(dev, &li, nullptr, &layout));
-  VkDescriptorPoolSize size{storage, 396};
+  constexpr unsigned H=MODEL_H,F=MODEL_F,L=MODEL_L,D=MODEL_D,T=256, KV=4*H+2*F;
+  VkDescriptorPoolSize size{storage, 18*L};
   VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-  pi.maxSets = 198; pi.poolSizeCount = 1;
+  pi.maxSets = 9*L; pi.poolSizeCount = 1;
   pi.pPoolSizes = &size;
   VkDescriptorPool pool;
   VK(vkCreateDescriptorPool(dev, &pi, nullptr, &pool));
@@ -76,7 +83,7 @@ int main(int argc,char** argv){
   sa.descriptorPool = pool;
   sa.descriptorSetCount = 1;
   sa.pSetLayouts = &layout;
-  VkDescriptorSet sets[198];
+  VkDescriptorSet sets[9*L];
   for(auto &set:sets){VK(vkAllocateDescriptorSets(dev, &sa, &set));}
   VkPushConstantRange range{stage, 0, 24};
   VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -119,13 +126,12 @@ int main(int argc,char** argv){
   }
 
   // Slot zero contains activations and the per-layer 256-position KV cache.
-  constexpr unsigned H=2048,F=5632,L=22,T=256, KV=20480;
-  const unsigned sizes[]={H,H*H,H*256,H*256,H*H,H,H*F,H*F,H*F};
-  Buffer buffers[199]{};
+  const unsigned sizes[]={H,H*H,H*D,H*D,H*H,H,H*F,H*F,H*F};
+  Buffer buffers[9*L+1]{};
   vector<char> staging;
-  for(unsigned id=0;id<=198;++id){
+  for(unsigned id=0;id<=9*L;++id){
       auto &b=buffers[id];
-      b.bytes=4*(id?sizes[(id-1)%9]:KV+L*T*512);
+      b.bytes=4*(id?sizes[(id-1)%9]:KV+L*T*2*D);
       if(b.bytes>props.limits.maxStorageBufferRange) return 5;
       VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
       bi.size=b.bytes; bi.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
@@ -173,7 +179,7 @@ int main(int argc,char** argv){
     VK(vkBeginCommandBuffer(cb,&begin));
     vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipelines[0]);
     for(unsigned l=0;l<L;++l){
-      const unsigned cache=KV+l*T*512;
+      const unsigned cache=KV+l*T*2*D;
       auto run=[&](unsigned slot,unsigned op,unsigned src,unsigned dst,unsigned cols,unsigned groups){
         VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         barrier.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;
@@ -188,10 +194,10 @@ int main(int argc,char** argv){
       constexpr unsigned N=H,Q=2*H,A=3*H,G=4*H,U=G+F;
       run(0,0,0,N,0,1); // input RMSNorm
       run(1,1,N,Q,H,H);
-      run(2,1,N,cache+pos*512,H,256);
-      run(3,1,N,cache+pos*512+256,H,256);
-      run(0,3,Q,0,0,36); // RoPE
-      run(0,4,Q,A,0,32); // attention
+      run(2,1,N,cache+pos*2*D,H,D);
+      run(3,1,N,cache+pos*2*D+D,H,D);
+      run(0,3,Q,0,0,(H+D)/64); // RoPE
+      run(0,4,Q,A,0,H/64); // attention
       run(4,2,A,0,H,H); // output projection plus residual
       run(5,0,0,N,0,1);
       run(6,1,N,G,H,F);

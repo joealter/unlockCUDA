@@ -10,4 +10,8 @@ if ! python3 -c 'import torch, transformers, safetensors, sentencepiece; from tr
     python3 -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.6,<3'
     python3 -m pip install 'transformers==4.57.3' safetensors sentencepiece
 fi
+if [[ "${1:-}" == "--project-test" ]]; then
+    shift
+    exec python3 "$(dirname "$0")/validate_model_project.py" "$@"
+fi
 exec bash "$(dirname "$0")/tinyllama-wsl.sh" --fetch-model "$@"
