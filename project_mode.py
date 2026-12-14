@@ -225,6 +225,19 @@ def main(argv):
     out = (args.output or root.parent / (root.name + '-ucc-' + args.target)).resolve()
     if not scan and (out == root or root in out.parents or out.exists()):
         parser.error('choose a new output directory outside the source tree')
+    if not scan and args.target == 'vulkan' and (root/'config.json').is_file():
+        config = root/'config.json'
+        if not config.is_symlink() and config.stat().st_size <= 1000000:
+            try:
+                metadata = json.loads(config.read_text())
+            except (ValueError, UnicodeError):
+                metadata = None
+            if isinstance(metadata,dict) and metadata.get('model_type') == 'llama':
+                try:
+                    import llama_lower
+                    return llama_lower.emit(root,out,args.build)
+                except (ImportError, ValueError, OSError, subprocess.CalledProcessError) as exc:
+                    parser.error(str(exc))
     data = inventory(root)
     if args.trace is not None or args.architecture is not None:
         import crawl

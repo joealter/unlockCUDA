@@ -4,6 +4,21 @@
 
 ## project-crawler · experimental branch
 
+### Build a Llama checkpoint with the project compiler
+
+From the full checkout, point the crawler at a local Hugging Face model directory with a regular config.json, tokenizer and safetensors weights.
+
+```bash
+./ucc ./checkpoint --build
+python3 ./checkpoint-ucc-vulkan/run_model.py --tokens 4
+```
+
+For the reproducible WSL test use `bash tinyllama-model-wsl.sh --project-test --tokens 4`. This installs the model dependencies in the user virtual environment, fetches or reuses the pinned TinyLlama 1.1B Chat snapshot (about 2.2 GB) and runs those same two steps in a fresh cache directory. Keep the snapshot while using the generated files. The build needs glslangValidator and either Linux g++ with Vulkan development files or WSL with MinGW and a Windows Vulkan SDK. Use trusted local checkpoints. The generated Python runner uses PyTorch and Transformers 4.57.3. It checks each greedy ID and logit vector against CPU and saves validation.json on success.
+
+The compiler specializes our Vulkan kernels and C++ worker using the architecture, layer count, projection sizes and attention layout. It recognizes dense LlamaForCausalLM with 64-wide heads, standard RoPE (10000), SiLU, bias-free projections and RMS epsilon 1e-5. The cache holds 256 positions. CPU handles embeddings, final normalization, vocabulary projection and token selection. This path reads the checkpoint configuration directly. It does not translate arbitrary Python, TensorRT or CUDA application logic. The ChatRTX test below remains a separate adapter experiment.
+
+For a smaller independent numerical check, run `python3 test_llama_lower.py` on Linux with NumPy and Vulkan. It builds a two-layer model with synthetic weights and compares five incremental positions against full-prefix attention.
+
 ### Run the ChatRTX project test
 
 From a full unlockCUDA checkout on WSL with the Windows Vulkan SDK, MinGW, glslangValidator, Git and python3-venv installed, run

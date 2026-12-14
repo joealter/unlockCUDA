@@ -1,4 +1,11 @@
 #version 450
+#ifndef MODEL_H
+#define MODEL_H 2048
+#define MODEL_F 5632
+#define MODEL_L 22
+#define MODEL_D 256
+#endif
+const uint H=uint(MODEL_H), D=uint(MODEL_D), HEADS=H/64u;
 layout(local_size_x=64) in;
 layout(binding=0,std430) buffer State { float x[]; };
 layout(binding=1,std430) readonly buffer Weight { float w[]; };
@@ -21,9 +28,9 @@ void main(){
     uint lane=gl_LocalInvocationID.x, row=gl_WorkGroupID.x;
     if(op==0u){
         float s=0.0;
-        for(uint i=lane;i<2048u;i+=64u) s+=x[i]*x[i];
-        float scale=inversesqrt(reduceSum(s)/2048.0+0.00001);
-        for(uint i=lane;i<2048u;i+=64u) x[dst+i]=x[i]*scale*w[i];
+        for(uint i=lane;i<H;i+=64u) s+=x[i]*x[i];
+        float scale=inversesqrt(reduceSum(s)/float(H)+0.00001);
+        for(uint i=lane;i<H;i+=64u) x[dst+i]=x[i]*scale*w[i];
     }else if(op==1u || op==2u){
         float s=0.0;
         for(uint j=lane;j<cols;j+=64u) s+=x[src+j]*w[row*cols+j];
@@ -35,7 +42,7 @@ void main(){
     }else if(op==3u){
         // Rotate the new query and key once. Older keys stay rotated.
         uint i=row*64u+lane;
-        uint base=row<32u ? src+row*64u : cacheBase+pos*512u+(row-32u)*64u;
+        uint base=row<HEADS ? src+row*64u : cacheBase+pos*(2u*D)+(row-HEADS)*64u;
         uint j=lane%32u;
         float angle=float(pos)*pow(10000.0,-float(j)/32.0);
         float a=x[base+lane], b=x[base+(lane^32u)];
@@ -43,10 +50,10 @@ void main(){
         barrier();
         x[base+lane]=a*cos(angle)+(lane<32u ? -b : b)*sin(angle);
     }else if(op==4u){
-        uint base=cacheBase+row/8u*64u;
+        uint base=cacheBase+row/(H/D)*64u;
         for(uint t=lane;t<=pos;t+=64u){
             float s=0.0;
-            for(uint i=0u;i<64u;++i) s+=x[src+row*64u+i]*x[base+t*512u+i];
+            for(uint i=0u;i<64u;++i) s+=x[src+row*64u+i]*x[base+t*(2u*D)+i];
             score[t]=s*0.125;
         }
         barrier();
@@ -58,7 +65,7 @@ void main(){
         }
         barrier();
         float s=0.0;
-        for(uint t=0u;t<=pos;++t) s+=score[t]*x[base+t*512u+256u+lane];
+        for(uint t=0u;t<=pos;++t) s+=score[t]*x[base+t*(2u*D)+D+lane];
         x[dst+row*64u+lane]=s;
     }else{
         uint i=gl_GlobalInvocationID.x;
