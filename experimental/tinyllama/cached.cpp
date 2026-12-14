@@ -24,7 +24,7 @@ struct Buffer {
   char* ptr=nullptr;
 };
 int main(int argc,char** argv){
-  if(argc!=3 && argc!=5) return 2;
+  if(argc!=3 && argc!=5 && argc!=6) return 2;
 #ifdef _WIN32
   _setmode(0,_O_BINARY);
   _setmode(1,_O_BINARY);
@@ -41,7 +41,7 @@ int main(int argc,char** argv){
   auto gpu = devices.at(getenv("UC_DEVICE") ? atoi(getenv("UC_DEVICE")) : 0);
   VkPhysicalDeviceProperties props;
   vkGetPhysicalDeviceProperties(gpu, &props);
-  if(argc==5) cerr<<"Tuning on "<<props.deviceName<<endl;
+  if(argc>=5) cerr<<"Tuning on "<<props.deviceName<<endl;
   vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, nullptr);
   vector<VkQueueFamilyProperties> families(count);
   vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, families.data());
@@ -171,9 +171,19 @@ int main(int argc,char** argv){
       cout.put('K').flush();
   }
   staging.resize(H*4);
+  VkQueryPool timestamps = VK_NULL_HANDLE;
+  const unsigned bits = families[family].timestampValidBits;
+  if(argc==6 && bits && props.limits.timestampPeriod>0){
+    VkQueryPoolCreateInfo info{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    info.queryType=VK_QUERY_TYPE_TIMESTAMP;
+    info.queryCount=2;
+    if(vkCreateQueryPool(dev,&info,nullptr,&timestamps)!=VK_SUCCESS) timestamps=VK_NULL_HANDLE;
+  }
   unsigned pos,next=0;
   while(cin.read((char*)&pos,4)){
-    // High bits select one of the 1/2/4-row pipelines.
+    // Only the diagnostic pass requests two timestamps around the decoder.
+    const bool profile=(pos & 0x80000000u)!=0;
+    pos &= 0x7fffffffu;
     unsigned variant=pos>>16;
     if(variant>=pipelines.size()) return 9;
     pos &= 65535u;
@@ -182,6 +192,10 @@ int main(int argc,char** argv){
     memcpy(buffers[0].ptr,staging.data(),4*H);
     VK(vkResetCommandPool(dev,cp,0));
     VK(vkBeginCommandBuffer(cb,&begin));
+    if(profile && timestamps){
+      vkCmdResetQueryPool(cb,timestamps,0,2);
+      vkCmdWriteTimestamp(cb,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,timestamps,0);
+    }
     vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipelines[variant]);
     for(unsigned l=0;l<L;++l){
       const unsigned cache=KV+l*T*2*D;
@@ -194,7 +208,7 @@ int main(int argc,char** argv){
         vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipelineLayout,0,1,&sets[l*9+slot],0,nullptr);
         unsigned args[]={op,src,dst,cols,pos,cache};
         vkCmdPushConstants(cb,pipelineLayout,stage,0,sizeof args,args);
-        vkCmdDispatch(cb,(op==1 || op==2) ? groups>>variant : groups,1,1);
+        vkCmdDispatch(cb,(variant<3 && (op==1 || op==2)) ? groups>>variant : groups,1,1);
       };
       constexpr unsigned N=H,Q=2*H,A=3*H,G=4*H,U=G+F;
       run(0,0,0,N,0,1); // input RMSNorm
@@ -213,14 +227,27 @@ int main(int argc,char** argv){
     VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
     mb.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT; mb.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
     vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&mb,0,nullptr,0,nullptr);
+    if(profile && timestamps)
+      vkCmdWriteTimestamp(cb,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,timestamps,1);
     VK(vkEndCommandBuffer(cb));
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount=1; submit.pCommandBuffers=&cb;
     VK(vkQueueSubmit(q,1,&submit,VK_NULL_HANDLE));
     VK(vkQueueWaitIdle(q));
     memcpy(staging.data(),buffers[0].ptr,4*H);
+    if(profile){
+      double ms=-1;
+      uint64_t ticks[2]{};
+      if(timestamps && vkGetQueryPoolResults(dev,timestamps,0,2,sizeof ticks,ticks,sizeof(uint64_t),
+          VK_QUERY_RESULT_64_BIT|VK_QUERY_RESULT_WAIT_BIT)==VK_SUCCESS){
+        uint64_t mask=~uint64_t(0)>>(64-bits);
+        ms=double((ticks[1]-ticks[0])&mask)*props.limits.timestampPeriod/1e6;
+      }
+      cout.write((char*)&ms,sizeof ms);
+    }
     if(!cout.write(staging.data(),4*H).flush()) return 10;
   }
+  if(timestamps) vkDestroyQueryPool(dev,timestamps,nullptr);
   vkDestroyCommandPool(dev,cp,nullptr);
   vkDestroyDescriptorPool(dev,pool,nullptr);
   for(auto &b:buffers) if(b.ptr){

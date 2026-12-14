@@ -8,7 +8,11 @@
 const uint H=uint(MODEL_H), D=uint(MODEL_D), HEADS=H/64u;
 layout(local_size_x=64) in;
 layout(binding=0,std430) buffer State { float x[]; };
+#ifdef VECTOR_WEIGHT
+layout(binding=1,std430) readonly buffer Weight { vec4 packedW[]; };
+#else
 layout(binding=1,std430) readonly buffer Weight { float w[]; };
+#endif
 layout(push_constant) uniform Args { uint op,src,dst,cols,pos,cacheBase; };
 #ifndef ROWS
 #define ROWS 1
@@ -33,11 +37,22 @@ void main(){
         float s=0.0;
         for(uint i=lane;i<H;i+=64u) s+=x[i]*x[i];
         float scale=inversesqrt(reduceSum(s)/float(H)+0.00001);
+#ifdef VECTOR_WEIGHT
+        for(uint i=lane;i<H;i+=64u) x[dst+i]=x[i]*scale*packedW[i/4u][i%4u];
+#else
         for(uint i=lane;i<H;i+=64u) x[dst+i]=x[i]*scale*w[i];
+#endif
     }else if(op==1u || op==2u){
 #if ROWS == 1
         float s=0.0;
+#ifdef VECTOR_WEIGHT
+        for(uint j=4u*lane;j<cols;j+=256u){
+            uint i=src+j;
+            s+=dot(vec4(x[i],x[i+1u],x[i+2u],x[i+3u]),packedW[(row*cols+j)/4u]);
+        }
+#else
         for(uint j=lane;j<cols;j+=64u) s+=x[src+j]*w[row*cols+j];
+#endif
         float val=reduceSum(s);
         if(lane==0u){
             if(op==2u) x[dst+row]+=val;

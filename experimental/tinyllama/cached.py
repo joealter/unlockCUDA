@@ -55,10 +55,10 @@ def worker(tmp,model,torch,binary=None,variants=False):
         subprocess.run(['glslangValidator','--quiet','-V',HERE/'cached.comp','-o',spv],check=True)
     shaders = [spv]
     if variants:
-        for rows in (2,4):
+        for rows in (2,4,"vec4"):
             shader = HERE/f'rows{rows}.spv'
             if not shader.exists() or shader.stat().st_mtime_ns < (HERE/'cached.comp').stat().st_mtime_ns:
-                subprocess.run(['glslangValidator','--quiet','-V',f'-DROWS={rows}',HERE/'cached.comp','-o',shader],check=True)
+                subprocess.run(['glslangValidator','--quiet','-V',('-DVECTOR_WEIGHT=1' if rows=='vec4' else f'-DROWS={rows}'),HERE/'cached.comp','-o',shader],check=True)
             shaders.append(shader)
     base = str(tmp/'weight')
     if str(exe).endswith('.exe'):
@@ -79,10 +79,12 @@ def worker(tmp,model,torch,binary=None,variants=False):
             if proc.stdout.read(1)!=b'K':
                 raise RuntimeError(f'worker stopped at weight {i}')
             path.unlink()
-        def forward(pos,token,variant=0):
+        def forward(pos,token,variant=0,timings=None):
             h = model.model.embed_tokens(torch.tensor([token]))
-            proc.stdin.write(struct.pack('<I',pos | (variant<<16))+h.detach().numpy().tobytes())
+            proc.stdin.write(struct.pack('<I',pos | (variant<<16) | ((timings is not None)<<31))+h.detach().numpy().tobytes())
             proc.stdin.flush()
+            if timings is not None:
+                timings.append(struct.unpack('<d',proc.stdout.read(8))[0])
             data = proc.stdout.read(4*hsize)
             if len(data)!=4*hsize:
                 raise RuntimeError(f'worker stopped at position {pos}')

@@ -7,70 +7,111 @@ from pathlib import Path
 from cached import Cache, HERE, worker
 
 
-def select(samples):
+NAMES = ('baseline','rows2','rows4','vec4')
+
+
+def choose(cases):
     from statistics import median
-    base = samples[0]
-    eligible = [0]
-    for v,values in samples.items():
-        if v and median(values)<.98*median(base) and sum(x<y for x,y in zip(values,base))>=4:
-            eligible.append(v)
-    return min(eligible,key=lambda v:median(samples[v]))
+    from math import prod
+    scores = {0:1.}
+    for v in range(1,4):
+        if any(v not in case for case in cases):
+            continue
+        ratios = [median(c[v])/median(c[0]) for c in cases]
+        score = prod(ratios)**(1/len(ratios))
+        if max(ratios)<=1.02 and score<.98:
+            scores[v] = score
+    return min(scores,key=scores.get)
 
 
-def tune(step, model, torch, ids, count):
-    from itertools import permutations
+def workloads(tok, ids, count, path):
+    if not 4<=count<=64:
+        raise ValueError('tune with 4–64 generated tokens')
+    if path:
+        texts = json.loads(path.read_text())
+        if not isinstance(texts,list) or not 3<=len(texts)<=12 or not all(
+                isinstance(t,str) and t.strip() for t in texts):
+            raise ValueError('supply 3–12 nonempty prompts as a JSON array, last held out')
+        cases = [tok(t).input_ids for t in texts]
+    else:
+        def fill(text,n):
+            tokens = tok(text).input_ids
+            return (tokens*((n+len(tokens)-1)//len(tokens)))[:n]
+        cases = [ids,fill('def distance(x, y): return (x*x + y*y)**0.5\n',96),
+                 fill('The river crosses a valley before reaching the coastal plain. ',257-count),
+                 fill('Question: How many days are in a week? Answer: Seven. ',144)]
+    if any(not x or len(x)+count>257 for x in cases):
+        raise ValueError('prompt exceeds the decoder context budget')
+    return cases
+
+
+def tune(step,model,torch,cases,count):
     from statistics import median
     from time import perf_counter
-    if count < 4:
-        raise ValueError('use at least four tokens for tuning')
-    # Fixed length even after EOS so every candidate sees identical work.
-    prefix = list(ids)
-    refs = []
-    for _ in range(count):
-        ref = model(input_ids=torch.tensor([prefix]),use_cache=False).logits[0,-1].clone()
-        refs.append(ref)
-        prefix.append(int(ref.argmax()))
-    def decode(v):
-        for pos,token in enumerate(ids):
-            h = step(pos,token,v)
-        outputs = []
-        start = perf_counter()
-        for i in range(count):
-            if i:
-                h = step(len(ids)+i-1,token,v)
-            logits = model.lm_head(model.model.norm(h))[0]
-            token = int(logits.argmax())
-            if not i:
-                start = perf_counter()
-            outputs.append(logits)
-        elapsed = perf_counter()-start
-        for i,(value,ref) in enumerate(zip(outputs,refs)):
-            torch.testing.assert_close(value,ref,atol=.005,rtol=.001)
-            if not torch.isfinite(value).all() or int(value.argmax()) != prefix[len(ids)+i]:
-                raise AssertionError('token mismatch')
-        return elapsed*1000/(count-1)
+    reports,training = [],[]
+    winner = 0
+    for index,ids in enumerate(cases):
+        held = index==len(cases)-1
+        if held:
+            winner = choose(training)
+        variants = [0,winner] if held and winner else ([0] if held else list(range(4)))
+        print('Holdout' if held else 'Tune',index+1,'prompt tokens',len(ids),flush=True)
+        prefix = list(ids)
+        refs = []
+        for _ in range(count):
+            ref = model(input_ids=torch.tensor([prefix]),use_cache=False).logits[0,-1].clone()
+            refs.append(ref)
+            prefix.append(int(ref.argmax()))
 
-    samples = {}
-    for v in range(3):
-        try:
-            decode(v)
+        def decode(v,timings=None):
+            for pos,token in enumerate(ids):
+                h = step(pos,token,v)
+            outputs = []
+            for i in range(count):
+                if i:
+                    h = step(len(ids)+i-1,token,v,timings)
+                logits = model.lm_head(model.model.norm(h))[0]
+                token = int(logits.argmax())
+                outputs.append(logits)
+                if not i:
+                    start = perf_counter()
+            elapsed = perf_counter()-start
+            for i,(value,ref) in enumerate(zip(outputs,refs)):
+                torch.testing.assert_close(value,ref,atol=.005,rtol=.001)
+                if not torch.isfinite(value).all() or int(value.argmax()) != prefix[len(ids)+i]:
+                    raise AssertionError('token mismatch')
+            return elapsed*1000/(count-1)
+
+        samples,gpu = {},{}
+        for v in variants:
+            times = []
+            try:
+                decode(v,times)
+            except AssertionError:
+                if not v:
+                    raise
+                print('Rejected',NAMES[v],'on correctness',flush=True)
+                continue
             samples[v] = []
-        except AssertionError:
-            if v==0:
-                raise
-            print('Rejected numerically different variant',1<<v,flush=True)
-    for order in permutations(range(3)):
-        for v in order:
-            if v in samples:
+            gpu[v] = median(times) if min(times)>=0 else None
+        order = list(samples)
+        for r in range(4):
+            offset = r%len(order)
+            for v in order[offset:]+order[:offset]:
                 samples[v].append(decode(v))
-    winner = select(samples)
-    for v,values in samples.items():
-        print(f'PASS {1<<v} rows/group: {median(values):.3f} ms/token, {1000/median(values):.2f} tokens/s')
-    result = dict(rows=1<<winner,tokens=count,rounds=6,
-                  ms_per_token={1<<v:values for v,values in samples.items()},
-                  speedup=median(samples[0])/median(samples[winner]))
+        for v,values in samples.items():
+            print(f'PASS {NAMES[v]} hybrid {median(values):.3f} ms/token, decoder GPU {gpu[v]} ms',flush=True)
+        reports.append(dict(holdout=held,prompt_tokens=len(ids),
+                            hybrid_ms={NAMES[k]:v for k,v in samples.items()},
+                            decoder_gpu_ms={NAMES[k]:v for k,v in gpu.items()}))
+        if not held:
+            training.append(samples)
+        elif winner and (winner not in samples or median(samples[winner])>median(samples[0])):
+            print('Holdout veto. Keeping baseline.')
+            winner = 0
+    result = dict(variant=NAMES[winner],tokens=count,rounds=4,cases=reports)
     (HERE/'tuning.json').write_text(json.dumps(result,indent=2))
-    print(f"Selected {1<<winner} rows/group ({result['speedup']:.3f}x vs baseline)")
+    print('Selected',NAMES[winner])
     return winner
 
 
@@ -81,7 +122,10 @@ def main():
     parser.add_argument('--prompt',default='The capital of France is')
     parser.add_argument('--tokens',type=int,default=4)
     parser.add_argument('--tune-memory',action='store_true')
+    parser.add_argument('--workloads',type=Path)
     args = parser.parse_args()
+    if args.workloads and not args.tune_memory:
+        parser.error('--workloads requires --tune-memory')
     report = json.loads((HERE/'report.json').read_text())
     if not report['built']:
         parser.error('rebuild with --build')
@@ -105,12 +149,12 @@ def main():
     choice = HERE/'tuning.json'
     variant = 0
     if choice.exists() and not args.tune_memory:
-        variant = (1,2,4).index(json.loads(choice.read_text())['rows'])
+        variant = NAMES.index(json.loads(choice.read_text()).get('variant','baseline'))
     with tempfile.TemporaryDirectory() as tmp, torch.inference_mode(), worker(
             Path(tmp),model,torch,binary,args.tune_memory or variant!=0) as step:
         if args.tune_memory:
-            variant = tune(step,model,torch,ids,args.tokens)
-        report['rows_per_group'] = 1<<variant
+            variant = tune(step,model,torch,workloads(tok,ids,args.tokens,args.workloads),args.tokens)
+        report['variant'] = NAMES[variant]
         cache = Cache(lambda pos,token: step(pos,token,variant))
         for _ in range(args.tokens):
             ref = model(input_ids=torch.tensor([ids]),use_cache=False).logits[0,-1]
