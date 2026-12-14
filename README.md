@@ -6,6 +6,17 @@
 
 ### PyTorch extension project test
 
+**RTX 4080 SUPER result.** On WSL with Windows Vulkan, [unlockCUDA a3fa344](https://github.com/joealter/unlockCUDA/commit/a3fa3447c282b93c2cdb9d4f9c65ca3b0b220a2e) passed all six cases against CPU PyTorch. The original Python autograd registration called the translated multiplication kernel twice per case, once for each input gradient.
+
+| Operation | Vulkan kernel | Dispatches |
+| --- | --- | ---: |
+| Forward multiply-add | `muladd_kernel` | 6 |
+| Gradients for both inputs | `mul_kernel` | 12 |
+| Addition into a caller-provided output tensor | `add_kernel` | 6 |
+| **Total** | | **24** |
+
+This checks numerical correctness for three kernels through the bridge. It does not measure performance or validate a full training run.
+
 Run `bash torch-wsl.sh --extension` in WSL with the prerequisites below or `python3 check_extension.py --fetch` on Linux. Use a fresh Python process. The test downloads three files from [PyTorch extension-cpp](https://github.com/pytorch/extension-cpp/tree/9f8446e25710c83d85ec26fc55f3ebed2b937767/extension_cpp/extension_cpp), verifies SHA-256 and executes the pinned Python operator and autograd registrations. Sources stay in a temporary directory.
 
 A test-specific bridge reads the operator schemas and kernel bindings, adapts the length-first signatures and scalar parameter, then sends CPU tensor data through the Vulkan runner. Six cases check multiply-add, both gradients and addition into a supplied output against eager CPU PyTorch. Each dispatch starts a process, so use this for correctness only. This bypasses the original native build and does not port the PyTorch framework or enable automatic extension discovery.
