@@ -4,6 +4,14 @@
 
 ## project-crawler · experimental branch
 
+### ChatRTX streaming console experiment
+
+Run `bash tinyllama-model-wsl.sh --resident --chatrtx --tokens 12` with the WSL setup below. Try a short question like “Capital of Japan?” and type `exit` to quit. Each question starts fresh. The 32-token input limit includes chat formatting and previous generated tokens within that answer. Each token recomputes the prefix.
+
+This fetches the [NVIDIA ChatRTX streaming example](https://github.com/NVIDIA/ChatRTX/blob/142025c1e85906454b29fd49549fb9ea29a07ea8/ChatRTX_APIs/ChatRTX/examples/inference_streaming.py) at runtime, verifies SHA-256 and runs only its prompt, streaming and cleanup loop. Copyright (c) 2024–2025 NVIDIA CORPORATION & AFFILIATES. The linked source retains the MIT notice. A project-specific adapter replaces setup and TensorRT inference with our hybrid TinyLlama worker. Prompts stay local. NVIDIA deprecated ChatRTX. This experiment excludes the Electron GUI, voice, document retrieval and NVIDIA model manager.
+
+To trace a separate ChatRTX checkout, use `./ucc ./ChatRTX --trace ChatRTX_App/ChatRTXUI/src/bridge_commands/chatbot/chatbot.js > chat.json`. JavaScript imports, unique Python filenames and nested setup.py packages are candidate edges. This static trace does not generate the adapter.
+
 ### Follow a project from its entry point
 
 In cuBot, open the project folder and type `trace examples/llm-api/quickstart_example.py` for an existing [TensorRT-LLM source checkout](https://github.com/NVIDIA/TensorRT-LLM). Or use the CLI.

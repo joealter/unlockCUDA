@@ -66,7 +66,7 @@ def sum_rows(rows):
     return array('f',(x for row in rows for x in row))
 
 
-def hybrid(run, operation, folder, prompt, steps, client):
+def hybrid(run, operation, folder, prompt, steps, client, chat):
     import decoder
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -76,6 +76,9 @@ def hybrid(run, operation, folder, prompt, steps, client):
     cfg = model.config
     if (cfg.model_type,cfg.hidden_size,cfg.num_hidden_layers,cfg.rms_norm_eps)!=('llama',WIDTH,22,1e-5):
         raise ValueError('expected TinyLlama-1.1B-Chat-v1.0')
+    if chat:
+        import chatrtx
+        return chatrtx.start(model,tokenizer,client,torch,steps)
     ids = tokenizer(prompt,return_tensors='pt').input_ids
     if not 1 <= ids.shape[1] <= 32:
         raise ValueError('use 1 to 32 prompt tokens')
@@ -98,7 +101,10 @@ def main():
     parser.add_argument('--resident',action='store_true')
     parser.add_argument('--tokens',type=int,default=4)
     parser.add_argument('--prompt',default='The capital of France is')
+    parser.add_argument('--chatrtx', action='store_true')
     args = parser.parse_args()
+    if args.chatrtx and not (args.resident and (args.model or args.fetch_model)):
+        parser.error('--chatrtx requires --resident and a model')
     from contextlib import ExitStack
     import ops
     with tempfile.TemporaryDirectory() as d, ExitStack() as stack:
@@ -134,7 +140,7 @@ def main():
                 allow_patterns=['*.json','*.safetensors','tokenizer.model'])
             print('Model snapshot',Path(args.model).name)
         if args.model:
-            hybrid(run,operation,args.model,args.prompt,args.tokens,client)
+            hybrid(run,operation,args.model,args.prompt,args.tokens,client,args.chatrtx)
 
 
 if __name__=='__main__':

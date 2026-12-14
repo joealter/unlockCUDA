@@ -12,7 +12,7 @@ from translate import lower, parallel
 from ptx import compile_ptx
 
 SKIP = {'.git', '.hg', '.svn', '.venv', 'node_modules', '__pycache__'}
-SOURCE = {'.cu', '.cuh', '.ptx', '.c', '.cc', '.cpp', '.cxx', '.h', '.hpp',
+SOURCE = {'.js', '.cjs', '.jsx', '.cu', '.cuh', '.ptx', '.c', '.cc', '.cpp', '.cxx', '.h', '.hpp',
           '.cmake', '.py', '.inl', '.hh'}
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S)
 API = re.compile(r'\b(?:cuda[A-Z]\w*|cu[A-Z]\w*|(?:cublas|cudnn|cufft|curand|cusparse|'

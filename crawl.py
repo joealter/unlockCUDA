@@ -9,6 +9,15 @@ def trace(root, data, entry):
     rows = {r['path']:r for r in data['files']}
     if entry not in rows:
         raise ValueError('entry must be a scanned file relative to the project root')
+    from collections import defaultdict
+    aliases = defaultdict(set)
+    for candidate in rows:
+        if candidate.endswith('.py'):
+            aliases[posixpath.basename(candidate)].add(candidate)
+            parts = candidate.split('/')
+            for i in range(1,len(parts)-1):
+                if '/'.join(parts[:i])+'/setup.py' in rows:
+                    aliases['/'.join(parts[i:])].add(candidate)
     todo = deque([entry])
     parent = {entry:None}
     nodes = {}
@@ -35,12 +44,25 @@ def trace(root, data, entry):
 
         def module(name,line,required=True):
             base = name.replace('.', '/')
-            link(name,(p+base+s for p in ('','src/',folder+'/') for s in
-                       ('.py','/__init__.py')),line,required)
+            suffixes = ('.py','/__init__.py')
+            candidates = [p+base+s for p in ('','src/',folder+'/') for s in suffixes]
+            if '/' in base:
+                matches = set().union(*(aliases[base+s] for s in suffixes))
+                if len(matches)==1:
+                    candidates.extend(matches)
+            link(name,candidates,line,required)
 
         try:
             text = (root/path).read_text(encoding='utf-8')
-            if path.endswith('.py'):
+            if path.endswith(('.js','.jsx','.cjs')):
+                for line,src in enumerate(text.splitlines(),1):
+                    for name in re.findall(r"""(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s+)['"]([^'"]+)['"]""",src):
+                        candidates = [posixpath.join(folder,name)+s for s in ('','.js','.cjs','.jsx','/index.js')] if name.startswith('.') else []
+                        link(name,candidates,line)
+                    for name in re.findall(r"""['"]([\w.-]+\.py)['"]""",src):
+                        matches = aliases[name]
+                        link(name,matches if len(matches)==1 else [],line)
+            elif path.endswith('.py'):
                 package = folder.split('/') if folder else []
                 if package[:1]==['src']:
                     package = package[1:]

@@ -12,6 +12,20 @@ HERE = Path(__file__).resolve().parent
 
 
 class Project(unittest.TestCase):
+    def test_bridge(self):
+        for p in ['ui','engine','api','api/pkg']:
+            (self.root/p).mkdir()
+        for p,s in {'ui/main.js':"require('./config')",'ui/config.js':"join('engine','Engine.py')",
+                    'engine/Engine.py':'from pkg.service import Answer','api/setup.py':'',
+                    'api/pkg/service.py':'import tensorrt_llm'}.items():
+            (self.root/p).write_text(s)
+        g=json.loads(self.run_cli('--trace','ui/main.js',file='ucc.pyz'))
+        self.assertEqual(g['nodes']['api/pkg/service.py']['via'],'engine/Engine.py')
+        (self.root/'Engine.py').touch()
+        g=json.loads(self.run_cli('--trace','ui/main.js'))
+        self.assertEqual(g['unresolved_count'],1)
+        self.assertNotIn('engine/Engine.py',g['nodes'])
+
     def test_architecture(self):
         (self.root/'net.py').write_text(
             'from layer import Attention\n@register_auto_model("LlamaForCausalLM")\n'
