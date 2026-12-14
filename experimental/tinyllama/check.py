@@ -136,25 +136,28 @@ def main():
                 import unlock
                 runner = unlock.build(tmp,'vk')
             shader = tmp/'rms.spv'
-            subprocess.run(['glslangValidator','-V',HERE/'rms.comp','-o',shader],check=True)
+            subprocess.run(['glslangValidator','--quiet','-V',HERE/'rms.comp','-o',shader],check=True)
             def run(x,w):
                 return dispatch(runner,shader,x,w)
             shaders = {}
             def operation(name,a,b,width):
                 if name not in shaders:
                     shaders[name] = tmp/(name+'.spv')
-                    subprocess.run(['glslangValidator','-V',HERE/(name+'.comp'),
+                    subprocess.run(['glslangValidator','--quiet','-V',HERE/(name+'.comp'),
                                     '-o',shaders[name]],check=True)
                 return execute(runner,shaders[name],a,b,width)
         if not args.cached:
-            fixtures(run)
-            ops.test(operation)
+            import contextlib,io
+            with (contextlib.redirect_stdout(io.StringIO()) if args.chatrtx else contextlib.nullcontext()):
+                fixtures(run)
+                ops.test(operation)
         if args.fetch_model:
+            os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS","1")
             from huggingface_hub import snapshot_download
             args.model = snapshot_download('TinyLlama/TinyLlama-1.1B-Chat-v1.0',
                 revision='fe8a4ea1ffedaf415f4da2f062534de366a451e6',
                 allow_patterns=['*.json','*.safetensors','tokenizer.model'])
-            print('Model snapshot',Path(args.model).name)
+
         if args.model:
             hybrid(run,operation,args.model,args.prompt,args.tokens,client,args.chatrtx,args if args.cached else None,tmp)
 

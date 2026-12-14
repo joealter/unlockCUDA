@@ -4,7 +4,21 @@
 
 ## project-crawler · experimental branch
 
-### Sustained TinyLlama comparison
+### TinyLlama 1.1B on an RTX 4080 SUPER
+
+**Hybrid Vulkan and eager PyTorch CUDA delivered similar sustained throughput in this test. CUDA produced the first token about 6.9 times faster.** All 128 greedy token IDs matched the CPU reference on both paths.
+
+| Median across five rounds | PyTorch CUDA | Hybrid Vulkan |
+|---|---:|---:|
+| First token, weights loaded | 21.37 ms | 146.62 ms |
+| Decode, tokens per second | 75.71 | 76.94 |
+| Decode range, tokens per second | 74.20–77.19 | 73.83–77.70 |
+
+Measured by Joe Alter on [commit 7d726ae](https://github.com/joealter/unlockCUDA/tree/7d726ae90efa8277a061d9988cbde9576ed2acd8) using WSL, PyTorch 2.8.0+cu128 and Windows Vulkan. Largest absolute logit differences from CPU were 1.96e-5 for CUDA and 2.57e-5 for hybrid Vulkan. The small throughput difference falls within the observed run-to-run variation. Earlier fine-grained profiling added overhead and made those timings unreliable for this comparison.
+
+The handwritten Vulkan worker runs all 22 decoder layers and keeps activations and the KV cache on the GPU. The CPU handles embeddings, final normalization, the vocabulary projection and greedy selection. This result covers one model, prompt, precision and GPU. It does not establish general CUDA parity, automatic TensorRT conversion or performance against optimized inference engines.
+
+### Reproduce the benchmark
 
 Run `bash tinyllama-bench-wsl.sh` in WSL. It installs PyTorch 2.8.0 cu128 and Transformers 4.57.3 into a separate user virtual environment. Budget several GB of downloads and disk, enough host RAM for two FP32 models during loading, and about 10 GiB free GPU memory for simultaneous CUDA and Vulkan use. Exit the chat worker first. The script uses the same pinned snapshot as the chat and writes a timestamped local JSON report.
 

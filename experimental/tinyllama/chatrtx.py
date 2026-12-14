@@ -2,8 +2,6 @@
 import ast
 import hashlib
 import logging
-import time
-import threading
 from urllib.request import urlopen
 
 URL = ('https://raw.githubusercontent.com/NVIDIA/ChatRTX/'
@@ -32,7 +30,6 @@ class Adapter:
         self.tokenizer,self.predict,self.limit = tokenizer,predict,limit
 
     def generate_stream_response(self,query):
-        print('Preparing prompt...',flush=True)
         tok = self.tokenizer
         ids = tok.apply_chat_template([{'role':'user','content':query}],
                                       tokenize=True,add_generation_prompt=True)
@@ -42,10 +39,7 @@ class Adapter:
         shown = ''
         steps = min(self.limit,self.context+1-len(ids))
         for step in range(steps):
-            print(f'Token {step+1}/{steps}, {len(ids)} input tokens',flush=True)
-            started = time.monotonic()
             token = self.predict(ids)
-            print(f'Token ID {token} in {time.monotonic()-started:.2f}s',flush=True)
             if token==tok.eos_token_id:
                 break
             ids.append(token)
@@ -71,11 +65,7 @@ def start(model,tokenizer,client,torch,limit):
         with torch.inference_mode():
             state = model.model.embed_tokens(torch.tensor([ids]))
             before = client.calls
-            last = time.monotonic()
-            for i,layer in enumerate(model.model.layers,1):
-                if i==1 or time.monotonic()-last>=2:
-                    print(f'Starting layer {i}/22, {len(client.slots)} matrices cached',flush=True)
-                    last = time.monotonic()
+            for layer in model.model.layers:
                 state = decoder_layer(layer,state,client.norm,client.operation,
                     lambda a: torch.tensor(list(a),dtype=torch.float32),client.linear)
             if client.calls-before!=242 or len(client.slots)!=154:
@@ -84,27 +74,28 @@ def start(model,tokenizer,client,torch,limit):
             if not torch.isfinite(logits).all():
                 raise ValueError('invalid logits')
             return int(logits.argmax())
-    def monitored(ids):
-        done = threading.Event()
-        def report():
-            while not done.wait(10):
-                print(f'Still working, {client.calls} completed calls, {client.pending}',flush=True)
-        thread = threading.Thread(target=report,daemon=True)
-        thread.start()
-        try:
-            return predict(ids)
-        finally:
-            done.set()
-            thread.join()
-    interact(tokenizer,monitored,limit,32)
+    interact(tokenizer,predict,limit,32)
 
 
 def interact(tokenizer,predict,limit,context):
-    print('Fetching NVIDIA ChatRTX streaming example',URL)
     with urlopen(URL,timeout=30) as response:
         source = response.read(65536)
     print(f'TinyLlama hybrid Vulkan | single turn | {context}-token context | type exit')
     try:
-        console(source,Adapter(tokenizer,predict,limit,context))
+        previous = ''
+        def read(prompt):
+            nonlocal previous
+            if previous:
+                print()
+            previous = ''
+            return input(prompt)
+        def stream(line):
+            nonlocal previous
+            if line.startswith('Answer: '):
+                print(line[len(previous):],end='',flush=True)
+                previous = line
+            else:
+                print(line)
+        console(source,Adapter(tokenizer,predict,limit,context),read,stream)
     except EOFError:
         pass

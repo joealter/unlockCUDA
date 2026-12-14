@@ -34,12 +34,10 @@ def run(forward, model, tok, torch, args):
     n = args.tokens
     if not 2<=n<=257-len(ids) or not 1<=args.rounds<=50:
         raise ValueError('use 2 to 257 minus prompt length tokens and 1–50 rounds')
-    start = clock()
     gpu = AutoModelForCausalLM.from_pretrained(args.model,local_files_only=True,
         use_safetensors=True,attn_implementation='eager',dtype=torch.float32,
         device_map=None).eval().to('cuda')
     torch.cuda.synchronize()
-    print(f'CUDA reference load {clock()-start:.2f}s, prompt {len(ids)} tokens',flush=True)
 
     def native(net):
         past = None
@@ -87,10 +85,6 @@ def run(forward, model, tok, torch, args):
             torch.testing.assert_close(got,ref,atol=.005,rtol=.001,equal_nan=False)
         history.append(token)
         inputs = torch.tensor([[token]])
-        if i+1==min(32,n):
-            print('Matched reply:',repr(tok.decode(history)),flush=True)
-        if (i+1)%32==0:
-            print('Validated',i+1,'positions',flush=True)
     print('PASS CPU, CUDA and hybrid Vulkan',n,'tokens, max logit errors',errors,flush=True)
     report['validation'] = dict(ids=history,max_logit_errors=errors)
     for r in range(args.rounds+1):
@@ -102,9 +96,6 @@ def run(forward, model, tok, torch, args):
             row[name] = stats
         if r:
             report['rounds'].append(row)
-            print(f'Round {r}: '+', '.join(f"{k} {v['tokens_per_s']:.2f} tok/s" for k,v in row.items()),flush=True)
-        else:
-            print('Warmup complete',flush=True)
     for name in factories:
         rows = [r[name] for r in report['rounds']]
         print(f"{name} median first token {median(r['first_ms'] for r in rows):.2f} ms, "

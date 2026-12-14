@@ -4,7 +4,6 @@ from pathlib import Path
 import os
 import struct
 import subprocess
-import time
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 256
@@ -45,14 +44,13 @@ def worker(tmp,model,torch):
         exe = tmp/'cached'
         subprocess.run(['g++','-std=c++17','-O3',HERE/'cached.cpp','-l:libvulkan.so.1','-o',exe],check=True)
     spv = tmp/'cached.spv'
-    subprocess.run(['glslangValidator','-V',HERE/'cached.comp','-o',spv],check=True)
+    subprocess.run(['glslangValidator','--quiet','-V',HERE/'cached.comp','-o',spv],check=True)
     base = str(tmp/'weight')
     if str(exe).endswith('.exe'):
         base = subprocess.check_output(['wslpath','-w',tmp],text=True).strip()+r'\weight'
         spv = subprocess.check_output(['wslpath','-w',spv],text=True).strip()
     proc = subprocess.Popen([exe,spv,base],stdin=-1,stdout=-1)
     try:
-        start = time.perf_counter()
         shapes = [(2048,),(2048,2048),(256,2048),(256,2048),(2048,2048),
                   (2048,),(5632,2048),(5632,2048),(2048,5632)]
         for i,w in enumerate(weights(model),1):
@@ -66,9 +64,6 @@ def worker(tmp,model,torch):
             if proc.stdout.read(1)!=b'K':
                 raise RuntimeError(f'worker stopped at weight {i}')
             path.unlink()
-            if i%45==0 or i==198:
-                print(f'Loaded {i}/198 weights in {time.perf_counter()-start:.2f}s',flush=True)
-
         def forward(pos,token):
             h = model.model.embed_tokens(torch.tensor([token]))
             proc.stdin.write(struct.pack('<I',pos)+h.detach().numpy().tobytes())
@@ -113,20 +108,16 @@ def run(tmp,model,tok,torch,args):
         count = min(3,args.tokens) if args.chatrtx else args.tokens
         for step in range(count):
             baseline = model(input_ids=torch.tensor([ids]),use_cache=False).logits[0,-1]
-            start = time.perf_counter()
             actual = logits(ids)
-            elapsed = time.perf_counter()-start
             token = int(actual.argmax())
-            print(f'Step {step+1} CPU/cached {int(baseline.argmax())}/{token}, '
-                  f'max logit error {float((actual-baseline).abs().max()):.3g}, '
-                  f'cached path {elapsed:.4f}s',flush=True)
             torch.testing.assert_close(actual,baseline,atol=.005,rtol=.001)
             if token!=int(baseline.argmax()):
                 raise ValueError('greedy token mismatch')
             ids.append(token)
             if token==tok.eos_token_id:
                 break
-        print('PASS cached Vulkan',tok.decode(ids),flush=True)
+        if not args.chatrtx:
+            print('PASS cached Vulkan',tok.decode(ids),flush=True)
         if args.chatrtx:
             import chatrtx
             def predict(prefix):

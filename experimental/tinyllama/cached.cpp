@@ -96,7 +96,6 @@ int main(int argc,char** argv){
   VkCommandBuffer cb;
   VK(vkAllocateCommandBuffers(dev, &ca, &cb));
   VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-  cerr<<"Persistent Vulkan device: "<<props.deviceName<<endl;
   VkPhysicalDeviceMemoryProperties mem;
   vkGetPhysicalDeviceMemoryProperties(gpu,&mem);
   VkPipeline pipelines[1]{};
