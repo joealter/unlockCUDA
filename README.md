@@ -4,6 +4,12 @@
 
 ## project-crawler · experimental branch
 
+### PyTorch extension project test
+
+Run `bash torch-wsl.sh --extension` in WSL with the prerequisites below or `python3 check_extension.py --fetch` on Linux. Use a fresh Python process. The test downloads three files from [PyTorch extension-cpp](https://github.com/pytorch/extension-cpp/tree/9f8446e25710c83d85ec26fc55f3ebed2b937767/extension_cpp/extension_cpp), verifies SHA-256 and executes the pinned Python operator and autograd registrations. Sources stay in a temporary directory.
+
+A test-specific bridge reads the operator schemas and kernel bindings, adapts the length-first signatures and scalar parameter, then sends CPU tensor data through the Vulkan runner. Six cases check multiply-add, both gradients and addition into a supplied output against eager CPU PyTorch. Each dispatch starts a process, so use this for correctness only. This bypasses the original native build and does not port the PyTorch framework or enable automatic extension discovery.
+
 ### Package reachable translated dependencies
 
 ```bash

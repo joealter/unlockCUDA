@@ -16,4 +16,9 @@ BRIDGE
 chmod +x "$tmp/bridge"
 py="${XDG_DATA_HOME:-$HOME/.local/share}/unlockCUDA/tinyllama-cuda-venv/bin/python3"
 [[ -x "$py" ]] || { echo "Use a PyTorch CUDA environment via UCC_PYTHON"; py=python3; }
-UCC_VK_RUNNER="$tmp/bridge" "${UCC_PYTHON:-$py}" "$root/check_torch.py"
+case "$*" in
+    "") test_args=("$root/check_torch.py") ;;
+    "--extension") test_args=("$root/check_extension.py" --fetch) ;;
+    *) echo 'Usage: bash torch-wsl.sh [--extension]' >&2; exit 2 ;;
+esac
+UCC_VK_RUNNER="$tmp/bridge" "${UCC_PYTHON:-$py}" "${test_args[@]}"
